@@ -1341,8 +1341,9 @@ details.learn code, .ecard code, .calc code, #hModels code {
 .mc-card[data-level="warn"] { border-top-color: var(--terminal-yellow); }
 .mc-card[data-level="info"] { border-top-color: var(--accent-2); }
 .mc-card[data-level="bad"]  { border-top-color: var(--terminal-red); }
-.mc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.mc-title { min-width: 0; }
+.mc-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 12px; }
+.mc-title { min-width: 0; flex: 1 1 180px; }
+.mc-title h3.model-name { display: block; max-width: 100%; }
 .mc-title h3 {
   margin: 0 0 8px;
   font-family: var(--font-terminal);
