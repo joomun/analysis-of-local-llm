@@ -54,3 +54,6 @@ __pypackages__/
 generated/
 node_modules/
 npm-debug.log
+
+# bionic-rag vector index
+.bionic-rag/

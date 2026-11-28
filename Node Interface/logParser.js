@@ -43,12 +43,22 @@ const THREADS_RE = /n_threads\s*=\s*(\d+)/;
 // "prompt eval time = 15420.59 ms /  6592 tokens (    2.34 ms per token,   427.48 tokens per second)"
 const PROMPT_EVAL_RE = /prompt eval time =\s*([\d.]+)\s*ms\s+\/\s*(\d+) tokens \(.*?([\d.]+) tokens per second/;
 // "       eval time =    8145.54 ms /    64 tokens (  129.29 ms per token,     7.73 tokens per second)"
-const GEN_EVAL_RE = /(?<![a-z])eval time =\s*([\d.]+)\s*ms\s+\/\s*(\d+) tokens \(.*?([\d.]+) tokens per second/;
+// Negative lookbehind ensures "prompt eval time" lines are NEVER matched as generation eval.
+const GEN_EVAL_RE = /(?<!prompt\s)eval time =\s*([\d.]+)\s*ms\s+\/\s*(\d+) tokens \(.*?([\d.]+) tokens per second/;
 const DRAFT_RE = /draft acceptance = ([\d.]+)\s*\(\s*(\d+)\s*accepted\s+\/\s*(\d+)\s*generated\s*\),\s*mean len\s*=\s*([\d.]+)/;
 const TRUNCATED_RE = /truncated = (\d)/;
 const TASK_START_RE = /processing task, is_child = \d/;
 const TASK_END_RE = /stop processing:/;
 const WARN_RE = /\bW\s+([A-Za-z_][A-Za-z0-9_]*):\s*(.+)/;
+// Context-window / prompt-cache signals (llama.cpp server inside LM Studio Bionic)
+//   "stop processing: n_tokens = 6529, truncated = 0"   -> tokens held in the slot's KV cache
+//   "selected slot by LCP similarity, f_sim_best = 0.98 (> 0.10 thold), f_keep = 0.97" -> prompt cache reuse
+//   "selected slot by LRU, n_tokens = 0, t_last = -1"   -> no cached prefix reused
+//   "Running chat completion on conversation with 34 messages."
+const RELEASE_RE = /stop processing:\s*n_tokens\s*=\s*(\d+)/;
+const LCP_RE = /selected slot by LCP similarity,\s*f_sim_best\s*=\s*([\d.]+).*?f_keep\s*=\s*([\d.]+)/;
+const LRU_RE = /selected slot by LRU/;
+const MESSAGES_RE = /Running chat completion on conversation with (\d+) messages/;
 const ERROR_RE = /\[ERROR\](?:\[([^\]]+)\])?\s*(.+)/;
 
 // Per-file cache so repeated refreshes don't re-read unchanged logs.
@@ -136,6 +146,8 @@ function parseTextToData(text) {
     let session = null;         // current model session (loading model -> model loaded)
     let task = null;            // in-flight task accumulator
     let currentModel = null;    // most recent loaded model (leaf name)
+    let pendingCacheKeep = null; // slot-selection info, attached to the next task
+    let pendingMessages = null;  // message count of the next chat completion
 
     const flushTask = () => {
         if (!task) return;
@@ -160,7 +172,13 @@ function parseTextToData(text) {
             draftGenerated: 0,
             draftMeanLen: null,
             truncated: false,
+            ctxTokens: null,                       // tokens in the slot at release
+            ctxLimit: session ? session.ctx : null, // n_ctx_slot of the loaded model
+            cacheKeep: pendingCacheKeep,           // fraction of cached prefix kept (null = unknown)
+            messages: pendingMessages,             // chat messages sent in the request
         };
+        pendingCacheKeep = null;
+        pendingMessages = null;
     };
 
     const pushEvent = (level, model, message) => {
@@ -223,6 +241,13 @@ function parseTextToData(text) {
             if (port) session.port = parseInt(port[1], 10);
         }
 
+        // --- context / cache signals ---------------------------------------
+        const msgs = line.match(MESSAGES_RE);
+        if (msgs) { pendingMessages = parseInt(msgs[1], 10); continue; }
+        const lcp = line.match(LCP_RE);
+        if (lcp) { pendingCacheKeep = parseFloat(lcp[2]); continue; }
+        if (LRU_RE.test(line)) { pendingCacheKeep = 0; continue; }
+
         // --- task timing ---------------------------------------------------
         const prompt = line.match(PROMPT_EVAL_RE);
         if (prompt) {
@@ -256,7 +281,12 @@ function parseTextToData(text) {
         }
 
         if (TASK_START_RE.test(line)) { newTask(lastTs); continue; }
-        if (TASK_END_RE.test(line))   { flushTask(); continue; }
+        if (TASK_END_RE.test(line)) {
+            const rel = line.match(RELEASE_RE);
+            if (rel && task) task.ctxTokens = parseInt(rel[1], 10);
+            flushTask();
+            continue;
+        }
 
         // --- health events -------------------------------------------------
         if (line.includes('[ERROR]')) {
@@ -308,6 +338,47 @@ function round(v, digits = 2) {
 }
 
 /**
+ * Context-window figures for one task.
+ *   used      = tokens held in the KV cache when the task finished
+ *   pct       = used / n_ctx_slot
+ *   reusedPct = share of the prompt served from the prompt cache
+ *               (prompt total = used - generated; evaluated = promptTokens)
+ */
+function taskContext(t) {
+    const used = t.ctxTokens;
+    const limit = t.ctxLimit;
+    const pct = used !== null && limit ? used / limit : null;
+    let reusedPct = null;
+    if (used !== null) {
+        const promptTotal = used - (t.genTokens || 0);
+        if (promptTotal > 0) reusedPct = Math.min(1, Math.max(0, 1 - (t.promptTokens || 0) / promptTotal));
+    }
+    return { used, limit, pct, reusedPct };
+}
+
+/** Context-window summary over a list of tasks. */
+function summarizeContext(tasks) {
+    const rows = tasks.map((t) => ({ t, c: taskContext(t) })).filter((r) => r.c.used !== null);
+    const used = rows.map((r) => r.c.used);
+    const pcts = rows.map((r) => r.c.pct).filter((v) => v !== null);
+    const reuse = rows.map((r) => r.c.reusedPct).filter((v) => v !== null);
+    const msgs = tasks.map((t) => t.messages).filter((v) => v !== null && v !== undefined);
+    const limits = rows.map((r) => r.c.limit).filter(Boolean);
+    return {
+        samples: rows.length,
+        limit: limits.length ? limits[limits.length - 1] : null,
+        avgUsed: used.length ? Math.round(mean(used)) : null,
+        peakUsed: used.length ? Math.max(...used) : null,
+        avgPct: round(mean(pcts), 3),
+        peakPct: pcts.length ? round(Math.max(...pcts), 3) : null,
+        nearLimit: pcts.filter((p) => p >= 0.8).length,   // tasks at >= 80% of n_ctx
+        cacheReusePct: round(mean(reuse), 3),
+        avgMessages: msgs.length ? round(mean(msgs), 1) : null,
+        maxMessages: msgs.length ? Math.max(...msgs) : null,
+    };
+}
+
+/**
  * Aggregate tasks/sessions/events into the dashboard payload.
  * @param {{ tasks: Array, sessions: Array, events: Array }} data
  * @param {number} fileCount
@@ -337,15 +408,19 @@ function aggregate(data, fileCount) {
         const modelSessions = byModelSessions.get(name) || [];
         const loadVals = modelSessions.map((s) => s.loadSeconds).filter((v) => v !== null);
 
+        const ctx = summarizeContext(modelTasks);
+        const ctxLimits = modelSessions.map((s) => s.ctx).filter(Boolean);
+
         models.push({
             name,
             tasks: modelTasks.length,
+            context: { ...ctx, limit: ctxLimits.length ? Math.max(...ctxLimits) : ctx.limit },
             promptTps: round(mean(promptVals)),
-            promptTpsMin: round(Math.min(...promptVals)),
-            promptTpsMax: round(Math.max(...promptVals)),
+            promptTpsMin: promptVals.length ? round(Math.min(...promptVals)) : null,
+            promptTpsMax: promptVals.length ? round(Math.max(...promptVals)) : null,
             genTps: round(mean(genVals)),
-            genTpsMin: round(Math.min(...genVals)),
-            genTpsMax: round(Math.max(...genVals)),
+            genTpsMin: genVals.length ? round(Math.min(...genVals)) : null,
+            genTpsMax: genVals.length ? round(Math.max(...genVals)) : null,
             promptTokens: modelTasks.reduce((a, t) => a + t.promptTokens, 0),
             genTokens: modelTasks.reduce((a, t) => a + t.genTokens, 0),
             truncated: modelTasks.filter((t) => t.truncated).length,
@@ -385,6 +460,26 @@ function aggregate(data, fileCount) {
         },
         models,
         sessions: sessionsAsc,
+        context: {
+            ...summarizeContext(tasks),
+            // Most recent tasks for the context-fill timeline (oldest -> newest).
+            timeline: tasks
+                .filter((t) => t.ctxTokens !== null)
+                .slice(-80)
+                .map((t) => {
+                    const c = taskContext(t);
+                    return {
+                        ts: t.ts,
+                        model: t.model,
+                        used: c.used,
+                        limit: c.limit,
+                        promptTokens: t.promptTokens,
+                        genTokens: t.genTokens,
+                        reusedPct: round(c.reusedPct, 3),
+                        messages: t.messages,
+                    };
+                }),
+        },
         health: {
             warnings: warnCount,
             errors: errCount,
@@ -476,31 +571,55 @@ function readNewLines(filePath, offset, size) {
 }
 
 /**
- * Incrementally parse a stream of new log lines (live tailing).
- * Returns { samples, model, events } where:
- *   samples: completed tasks [{ ts, model, tps (gen tok/s), promptTps }]
- *   model:   newly loaded model name (leaf) if one appeared in this chunk
- *   events:  [{ ts, level, model, message }]
+ * Create a fresh per-client parser state object.
+ * Each SSE client must use its own independent state so that
+ * concurrent clients never share or corrupt each other's task accumulators.
  */
-function parseLiveLines(lines) {
+function createLiveParserState() {
+    return {
+        currentModel: null,
+        lastTs: null,
+        task: null,          // in-flight task accumulator (survives between poll cycles)
+        newModel: null,      // model name reported on the next sample flush
+        ctxLimit: null,      // n_ctx_slot of the currently loaded model
+    };
+}
+
+/**
+ * Incrementally parse a stream of new log lines (live tailing).
+ * Parser state is carried in and out via `state` so it survives between
+ * polling cycles.  Each SSE client must maintain its own independent state.
+ *
+ * @param {string[]} lines   – newly appended log lines
+ * @param {object}   state   – per-client parser state (from createLiveParserState or prior call)
+ * @returns {{
+ *   samples: Array<{ts:string|null, model:string|null, tps:number|null, promptTps:number|null}>,
+ *   model:   string|null,
+ *   events:  Array<{ts:string|null, level:string, model:string|null, message:string}>,
+ *   state:   object
+ * }}
+ */
+function parseLiveLines(lines, state) {
+    if (!state) state = createLiveParserState();
+
     const samples = [];
     const events = [];
-    let newModel = null;
-    let currentModel = null;
-    let lastTs = null;
-    let task = null;
+
+    // Mutable references for this call
+    let currentModel = state.currentModel;
+    let lastTs = state.lastTs;
+    let task = state.task;
+    let newModel = state.newModel;
+    let ctxLimit = state.ctxLimit === undefined ? null : state.ctxLimit;
+    const mkTask = () => ({ model: currentModel, ts: lastTs, promptTps: null, genTps: null, ctxTokens: null, ctxLimit });
 
     const flush = () => {
         if (!task) return;
         const t = task;
         task = null;
+        // Only keep tasks that actually produced a measurable summary.
         if (t.promptTps === null && t.genTps === null) return;
-        samples.push({
-            ts: t.ts,
-            model: t.model,
-            tps: t.genTps,          // primary live metric: generation tok/s
-            promptTps: t.promptTps, // may be null for generation-only tasks
-        });
+        samples.push(liveSample(t));
     };
 
     for (const line of lines) {
@@ -517,11 +636,14 @@ function parseLiveLines(lines) {
             continue;
         }
 
+        const init = line.match(INIT_RE);
+        if (init) { ctxLimit = parseInt(init[2], 10); continue; }
+
         const prompt = line.match(PROMPT_EVAL_RE);
         if (prompt) {
             if (!task || task.promptTps !== null) {
                 flush();
-                task = { model: currentModel, ts: lastTs, promptTps: null, genTps: null };
+                task = mkTask();
             }
             task.promptTps = parseFloat(prompt[3]);
             continue;
@@ -531,14 +653,19 @@ function parseLiveLines(lines) {
         if (gen) {
             if (!task || task.genTps !== null) {
                 flush();
-                task = { model: currentModel, ts: lastTs, promptTps: null, genTps: null };
+                task = mkTask();
             }
             task.genTps = parseFloat(gen[3]);
             continue;
         }
 
-        if (TASK_START_RE.test(line)) { flush(); task = { model: currentModel, ts: lastTs, promptTps: null, genTps: null }; continue; }
-        if (TASK_END_RE.test(line)) { flush(); continue; }
+        if (TASK_START_RE.test(line)) { flush(); task = mkTask(); continue; }
+        if (TASK_END_RE.test(line)) {
+            const rel = line.match(RELEASE_RE);
+            if (rel && task) task.ctxTokens = parseInt(rel[1], 10);
+            flush();
+            continue;
+        }
 
         if (line.includes('[ERROR]')) {
             const e = line.match(ERROR_RE);
@@ -548,9 +675,47 @@ function parseLiveLines(lines) {
         const w = line.match(WARN_RE);
         if (w) events.push({ ts: lastTs, level: 'warn', model: currentModel, message: `${w[1]}: ${w[2]}`.slice(0, MAX_EVENT_MESSAGE) });
     }
-    flush();
+    // Do NOT flush here — an incomplete task must be preserved in state
+    // so it can be completed when the next poll cycle delivers more lines.
+    // The task will be flushed when:
+    //   - a new task boundary arrives (TASK_START_RE, MODEL_RE, new prompt/gen),
+    //   - TASK_END_RE arrives, or
+    //   - the client disconnects (server calls flushLiveTask on state).
 
-    return { samples, model: newModel, events };
+    // Write back mutated state
+    state.currentModel = currentModel;
+    state.lastTs = lastTs;
+    state.task = task;
+    state.newModel = newModel;
+    state.ctxLimit = ctxLimit;
+
+    return { samples, model: newModel, events, state };
+}
+
+/**
+ * Force-flush any in-flight task on a parser state.
+ * Called on client disconnect to avoid losing a partially-collected task.
+ * @param {object} state – per-client parser state
+ * @returns {Array<{ts, model, tps, promptTps}>} flushed samples
+ */
+function flushLiveTask(state) {
+    if (!state || !state.task) return [];
+    const t = state.task;
+    state.task = null;
+    if (t.promptTps === null && t.genTps === null) return [];
+    return [liveSample(t)];
+}
+
+/** Shape of a live/tail sample sent to the dashboard. */
+function liveSample(t) {
+    return {
+        ts: t.ts,
+        model: t.model,
+        tps: t.genTps,
+        promptTps: t.promptTps,
+        ctxTokens: t.ctxTokens === undefined ? null : t.ctxTokens,
+        ctxLimit: t.ctxLimit === undefined ? null : t.ctxLimit,
+    };
 }
 
 /**
@@ -575,12 +740,7 @@ function readTailSamples(filePath, maxBytes = 1024 * 1024, maxSamples = 240) {
     }
 
     const tasks = parseTextToData(text).tasks;
-    return tasks.slice(-maxSamples).map((t) => ({
-        ts: t.ts,
-        model: t.model,
-        tps: t.genTps,
-        promptTps: t.promptTps,
-    }));
+    return tasks.slice(-maxSamples).map(liveSample);
 }
 
 module.exports = {
@@ -590,10 +750,14 @@ module.exports = {
     parseTextToData,
     getDataForFile,
     aggregate,
+    taskContext,
+    summarizeContext,
     getPerformanceData,
     findActiveLogFile,
     readNewLines,
     parseLiveLines,
+    createLiveParserState,
+    flushLiveTask,
     readTailSamples,
     clearCache: () => { fileCache.clear(); },
 };

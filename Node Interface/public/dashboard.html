@@ -57,7 +57,7 @@
                 </div>
                 <div class="hero">
                     <h1>Local LLM Performance</h1>
-                    <p class="subtitle">Live token throughput straight from your LM Studio logs — filter by date, watch the running total, and drill into per-model averages.</p>
+                    <p class="subtitle">Live token throughput, context-window fill and host CPU / RAM straight from your LM Studio Bionic logs — filter by date and drill into per-model averages.</p>
                 </div>
 
                 <!-- Controls -->
@@ -138,6 +138,10 @@
                                 <div class="live-metric-value"><span id="liveLast">–</span></div>
                                 <div class="live-metric-label">last sample</div>
                             </div>
+                            <div class="live-metric">
+                                <div class="live-metric-value"><span id="liveCtx">–</span></div>
+                                <div class="live-metric-label">context used</div>
+                            </div>
                             <div class="live-metric live-metric-file">
                                 <div class="live-file" id="liveFile">—</div>
                                 <div class="live-metric-label">active log</div>
@@ -146,6 +150,57 @@
 
                         <div class="chart-wrap live-chart-wrap">
                             <canvas id="liveChart" role="img" aria-label="Live line chart of tokens per second over time"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- SYSTEM RESOURCES -->
+                    <div class="panel system-panel" aria-labelledby="systemTitle">
+                        <div class="panel-head">
+                            <h2 id="systemTitle">System resources</h2>
+                            <span class="panel-hint" id="systemHint">waiting for first sample…</span>
+                        </div>
+
+                        <div class="meter-grid">
+                            <div class="meter-card">
+                                <div class="meter-top"><span class="stat-label">CPU</span><span class="meter-value"><span id="sysCpu">–</span><span class="stat-unit">%</span></span></div>
+                                <div class="meter" role="meter" aria-label="CPU usage" aria-valuemin="0" aria-valuemax="100"><span class="meter-fill" id="sysCpuBar"></span></div>
+                                <div class="meter-sub" id="sysCpuSub">—</div>
+                            </div>
+                            <div class="meter-card">
+                                <div class="meter-top"><span class="stat-label">RAM</span><span class="meter-value"><span id="sysRam">–</span><span class="stat-unit">%</span></span></div>
+                                <div class="meter" role="meter" aria-label="RAM usage" aria-valuemin="0" aria-valuemax="100"><span class="meter-fill" id="sysRamBar"></span></div>
+                                <div class="meter-sub" id="sysRamSub">—</div>
+                            </div>
+                            <div class="meter-card">
+                                <div class="meter-top"><span class="stat-label">LLM processes</span><span class="meter-value"><span id="sysLlm">–</span><span class="stat-unit">GB</span></span></div>
+                                <div class="meter" role="meter" aria-label="RAM used by LLM processes" aria-valuemin="0" aria-valuemax="100"><span class="meter-fill meter-fill--alt" id="sysLlmBar"></span></div>
+                                <div class="meter-sub" id="sysLlmSub">—</div>
+                            </div>
+                            <div class="meter-card">
+                                <div class="meter-top"><span class="stat-label">GPU · VRAM</span><span class="meter-value"><span id="sysGpu">–</span><span class="stat-unit">%</span></span></div>
+                                <div class="meter" role="meter" aria-label="VRAM usage" aria-valuemin="0" aria-valuemax="100"><span class="meter-fill meter-fill--alt2" id="sysGpuBar"></span></div>
+                                <div class="meter-sub" id="sysGpuSub">no NVIDIA GPU detected</div>
+                            </div>
+                        </div>
+
+                        <div class="chart-wrap system-chart-wrap">
+                            <canvas id="systemChart" role="img" aria-label="Line chart of CPU, RAM and LLM process usage over the last five minutes"></canvas>
+                        </div>
+
+                        <div class="table-scroll proc-table-wrap">
+                            <table id="procTable">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Process</th>
+                                        <th scope="col" class="num">PID</th>
+                                        <th scope="col" class="num">RAM</th>
+                                        <th scope="col" class="num">CPU</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="procTableBody">
+                                    <tr><td colspan="4">Waiting for data…</td></tr>
+                                </tbody>
+                            </table>
                         </div>
                     </div>
 
@@ -174,6 +229,32 @@
                         <div class="stat-card stat-card--warn">
                             <div class="stat-label">Warnings · Errors</div>
                             <div class="stat-value"><span id="warnCount">–</span><span class="stat-unit warn-sep">·</span><span id="errCount">–</span></div>
+                        </div>
+                    </div>
+
+                    <!-- CONTEXT WINDOW -->
+                    <div class="panel context-panel" aria-labelledby="contextTitle">
+                        <div class="panel-head">
+                            <h2 id="contextTitle">Context window &amp; prompt cache</h2>
+                            <span class="panel-hint" id="contextHint">—</span>
+                        </div>
+
+                        <div class="ctx-grid">
+                            <div class="ctx-item"><div class="stat-label">Context limit</div><div class="ctx-value" id="ctxLimit">–</div><div class="meter-sub">n_ctx per slot (latest load)</div></div>
+                            <div class="ctx-item"><div class="stat-label">Avg used</div><div class="ctx-value" id="ctxAvg">–</div><div class="meter-sub" id="ctxAvgPct">—</div></div>
+                            <div class="ctx-item"><div class="stat-label">Peak used</div><div class="ctx-value" id="ctxPeak">–</div><div class="meter-sub" id="ctxPeakPct">—</div></div>
+                            <div class="ctx-item"><div class="stat-label">Near limit (≥80%)</div><div class="ctx-value" id="ctxNear">–</div><div class="meter-sub">requests</div></div>
+                            <div class="ctx-item"><div class="stat-label">Prompt cache reuse</div><div class="ctx-value" id="ctxReuse">–</div><div class="meter-sub">of prompt served from KV cache</div></div>
+                            <div class="ctx-item"><div class="stat-label">Messages / request</div><div class="ctx-value" id="ctxMsgs">–</div><div class="meter-sub" id="ctxMsgsMax">—</div></div>
+                        </div>
+
+                        <div class="chart-wrap ctx-chart-wrap">
+                            <canvas id="contextChart" role="img" aria-label="Context tokens used per request compared with the context limit"></canvas>
+                        </div>
+
+                        <div class="advice" aria-live="polite">
+                            <div class="advice-title">Recommendations</div>
+                            <ul id="adviceList" class="advice-list"><li>Waiting for data…</li></ul>
                         </div>
                     </div>
 
@@ -216,11 +297,13 @@
                                         <th scope="col" class="num">Gen tokens</th>
                                         <th scope="col" class="num">Draft acc.</th>
                                         <th scope="col" class="num">Load</th>
+                                        <th scope="col" class="num">Ctx peak</th>
+                                        <th scope="col" class="num">Cache reuse</th>
                                         <th scope="col">Vision</th>
                                     </tr>
                                 </thead>
                                 <tbody id="modelTableBody">
-                                    <tr><td colspan="8">Waiting for data…</td></tr>
+                                    <tr><td colspan="10">Waiting for data…</td></tr>
                                 </tbody>
                             </table>
                         </div>

@@ -29,12 +29,27 @@ ls -la
 
 On Windows, use appropriate PowerShell equivalents. Do not assume the local computer and Bionic execution environment share the same filesystem.
 
+## 1b. Context discipline (local model, limited context window)
+
+The local model has a small context window and every turn resends the whole conversation. Keep it lean:
+
+- To find code, call `search_codebase` (bionic-rag MCP server) first. Do not read whole files or list the whole tree.
+- Read more with `read_lines` using small ranges (≤ 120 lines) around search hits.
+- Never re-read a file already in this conversation unless it changed.
+- Keep answers and tool arguments short. Summarise long tool outputs instead of quoting them.
+- When a sub-task is done, write a 5-line summary so the conversation can be restarted from it.
+
+See `docs/BIONIC_CONTEXT_AND_RAG_GUIDE.md` for setup.
+
 ## 2. Repository and architecture awareness
 
 The public repository README describes this high-level structure:
 
 - `Node Interface/server.js`: Express server and API/SSE routes.
-- `Node Interface/logParser.js`: log parsing and metric extraction.
+- `Node Interface/logParser.js`: log parsing and metric extraction (throughput, context-window fill, prompt-cache reuse).
+- `Node Interface/systemMonitor.js`: CPU / RAM / LLM-process / GPU sampling.
+- `src/client/`: dashboard source, bundled to `Node Interface/public/assets/app.js` with `npm run build`.
+- `tools/bionic-rag/bionic-rag.js`: vector-search MCP server for Bionic.
 - `Node Interface/public/index.html`: dashboard markup.
 - `Node Interface/public/style.css`: design tokens, themes, and layout.
 - `Node Interface/public/script.js`: UI behavior, charts, date filter, live feed, theme, and polling.

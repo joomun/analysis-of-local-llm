@@ -1,17 +1,17 @@
 const assert=require('assert');
 const path=require('path');
+const { describe, it, before, after } = require('node:test');
 const app=require('../Node Interface/server.js');
-// Node's built-in test runner uses async functions inside describe/it.
 
 describe('API endpoints',()=>{
     let server;
     let port;
-    beforeAll(async () => {
+    before(() => {
         server = app.listen(0); // random available port
         const addr = server.address();
         port = addr.port;
     });
-    afterAll(() => { if (server) server.close(); });
+    after(() => { if (server) server.close(); });
 
     it('GET /api/health returns ok and logRoot', async () => {
         const res = await fetch(`http://localhost:${port}/api/health`);

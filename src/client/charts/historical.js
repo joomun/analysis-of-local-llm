@@ -16,6 +16,8 @@ function chartColors() {
 }
 
 export function initHistoricalCharts(models) {
+    if (genChart && promptChart) return; // already initialized
+    if (typeof Chart === 'undefined') return; // CDN unreachable (offline) — keep the rest of the dashboard working
     const labels = models.map(m => m.name);
     const colorMap = {};
     models.forEach((m, i) => { colorMap[m.name] = colors[i % colors.length]; });

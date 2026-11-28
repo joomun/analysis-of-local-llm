@@ -12,12 +12,15 @@ let httpServer = null; // reference to the underlying HTTP server instance
  *   GET /api/dates                -> available log dates (newest first)
  *   GET /api/performance-data     -> metrics, optionally ?date=YYYY-MM-DD
  *   GET /api/live                 -> Server-Sent Events live throughput feed
+ *                                    (+ 'system' events: CPU / RAM / LLM process / GPU)
+ *   GET /api/system               -> one-shot CPU / RAM / LLM process / GPU reading
  * ========================================================================= */
 
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const { logger } = require('./logger');
+const systemMonitor = require('./systemMonitor');
 
 const {
     getLogRoot,
@@ -26,6 +29,8 @@ const {
     findActiveLogFile,
     readNewLines,
     parseLiveLines,
+    createLiveParserState,
+    flushLiveTask,
     readTailSamples,
 } = require('./logParser');
 
@@ -81,6 +86,16 @@ app.get('/api/performance-data', async (req, res, next) => {
     }
 });
 
+// Host resource usage (CPU, RAM, LM Studio/Bionic processes, NVIDIA GPU)
+app.get('/api/system', async (req, res, next) => {
+    try {
+        res.json(await systemMonitor.getSystemInfo());
+    } catch (err) {
+        logger.warn(`System info error: ${err.message}`);
+        next({ status: 500, message: 'Failed to read system info' });
+    }
+});
+
 // Live throughput feed (Server-Sent Events)
 const LIVE_POLL_MS = 1000;
 const LIVE_HISTORY_MS = 5 * 60 * 1000; // seed with ~5 min of history
@@ -88,9 +103,9 @@ const LIVE_MAX_SAMPLES = 240;
 
 
 // Track active SSE clients and their polling intervals
-// Track active SSE clients and their polling intervals
 const liveClients = new Set(); // set of response objects
 const clientIntervals = new Map(); // res -> {poll, keepalive}
+const clientParserStates = new Map(); // res -> per-client parser state object
 
 
 app.get('/api/live', (req, res) => {
@@ -105,19 +120,33 @@ app.get('/api/live', (req, res) => {
     // Register client
     liveClients.add(res);
 
+    // Each SSE client gets its own independent parser state so that
+    // concurrent clients never share or corrupt each other's task accumulators.
+    const parserState = createLiveParserState();
+    clientParserStates.set(res, parserState);
+
     let activeFile = findActiveLogFile();
     let offset = 0;
     if (activeFile) {
         try { offset = fs.statSync(activeFile).size; } catch { offset = 0; }
     }
 
+    let unsubscribeSystem = () => {};
+
     const cleanUpClient = () => {
+        unsubscribeSystem();
         const intervals = clientIntervals.get(res);
         if (intervals){
             clearInterval(intervals.poll);
             clearInterval(intervals.keepalive);
         }
         clientIntervals.delete(res);
+        // Flush any in-flight task so it isn't silently lost
+        const flushed = flushLiveTask(parserState);
+        if (flushed.length && !res.writableEnded) {
+            try { for (const s of flushed) send('sample', s); } catch (_) {}
+        }
+        clientParserStates.delete(res);
         liveClients.delete(res);
     };
 
@@ -136,12 +165,22 @@ app.get('/api/live', (req, res) => {
         try { history = readTailSamples(activeFile, 1024 * 1024, LIVE_MAX_SAMPLES); } catch { history = []; }
         history = history.filter((s) => recentWithin(s, LIVE_HISTORY_MS));
     }
+    // Also seed the parser's currentModel from the last history sample so
+    // that early live samples (before the first "loading model" line) are
+    // attributed to the correct model.
+    if (history.length) {
+        const last = history[history.length - 1];
+        if (last.model) parserState.currentModel = last.model;
+    }
     send('init', {
         file: activeFile,
         history,
         model: history.length ? history[history.length - 1].model : null,
         now: Date.now(),
     });
+
+    // Stream CPU / RAM / process usage alongside throughput.
+    unsubscribeSystem = systemMonitor.subscribe((snap) => send('system', snap));
 
     const poll = setInterval(() => {
         // Detect log rotation (a newer file became the active one).
@@ -166,10 +205,12 @@ app.get('/api/live', (req, res) => {
         offset = chunk.nextOffset;
         if (!chunk.lines.length) return;
 
-        const { samples, model, events } = parseLiveLines(chunk.lines);
+        const { samples, model, events, state: updatedState } = parseLiveLines(chunk.lines, parserState);
         if (model) send('model', { model, at: new Date().toISOString() });
         if (events.length) send('events', { events });
         if (samples.length) for (const s of samples) send('sample', s);
+        // Ensure the map always points to the (mutated) state object
+        clientParserStates.set(res, updatedState);
     }, LIVE_POLL_MS);
 
     // Keep‑alive ping to prevent idle timeouts
@@ -181,13 +222,21 @@ app.get('/api/live', (req, res) => {
     clientIntervals.set(res, {poll, keepalive});
 
     req.on('close', () => {
+        unsubscribeSystem();
         const intervals = clientIntervals.get(res);
         if (intervals){
             clearInterval(intervals.poll);
             clearInterval(intervals.keepalive);
         }
+        // Flush any in-flight task and clean up per-client state
+        const flushed = flushLiveTask(parserState);
+        if (flushed.length) {
+            for (const s of flushed) send('sample', s);
+        }
         clientIntervals.delete(res);
-        liveClients.delete(res);    });
+        clientParserStates.delete(res);
+        liveClients.delete(res);
+    });
 });
 
 function recentWithin(sample, windowMs) {
@@ -224,12 +273,15 @@ if (require.main === module) {
             console.log('HTTP server closed.');
             process.exit(0);
         });
-        // Clean up SSE clients
+        // Clean up SSE clients and their parser states
         for (const [res, intervals] of clientIntervals) {
             clearInterval(intervals.poll);
             clearInterval(intervals.keepalive);
             try { res.end(); } catch (_) {}
         }
+        clientIntervals.clear();
+        clientParserStates.clear();
+        liveClients.clear();
     };
     process.on('SIGTERM', gracefulShutdown);
     process.on('SIGINT', gracefulShutdown);

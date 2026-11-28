@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "bionic-rag": {
+      "command": "node",
+      "args": [
+        "C:\\Users\\Joomun\\Desktop\\git\\git\\analysis-of-local-llm\\tools\\bionic-rag\\bionic-rag.js",
+        "serve",
+        "--root",
+        "C:\\Users\\Joomun\\Desktop\\git\\git\\analysis-of-local-llm"
+      ],
+      "env": {
+        "LMSTUDIO_URL": "http://localhost:1234/v1",
+        "RAG_EMBED_MODEL": "text-embedding-nomic-embed-text-v1.5",
+        "RAG_MAX_TOKENS": "1500",
+        "RAG_EXCLUDE": "public/assets/"
+      }
+    }
+  }
+}

@@ -8,6 +8,7 @@ Tools and a local web dashboard for analyzing the performance logs produced by *
 | --- | --- | --- |
 | Log parser (CLI) | `Bilonic-Log-Report.bat` → `GenerateReport.ps1` | Parse LM Studio logs into a text report |
 | Web dashboard | [`Node Interface/`](Node Interface/) | Self-contained visual monitoring (Express + Chart.js): date filter + live tokens/sec feed |
+| Bionic RAG (MCP) | [`tools/bionic-rag/`](tools/bionic-rag/) | Vector search over a project so Bionic's local model only reads relevant chunks — see [the guide](docs/BIONIC_CONTEXT_AND_RAG_GUIDE.md) |
 | Sample logs | `sample log/` | Fallback logs used when LM Studio logs are missing |
 | Generated reports | `generated/` | Timestamped `.txt` reports (git-ignored) |
 
@@ -59,6 +60,8 @@ Then open <http://localhost:3000>.
 ### Features
 - **Date filter** — scope the metrics to a specific log date, or view **all dates** (overall)
 - **Live throughput feed** — a continuously-updating tokens/sec line chart over Server-Sent Events (no manual `tail`)
+- **System resources** — live CPU, RAM, LM Studio/Bionic process memory & CPU, NVIDIA GPU/VRAM
+- **Context window & prompt cache** — context fill per request vs the model's `n_ctx`, requests near the limit, prompt-cache reuse, messages per request, plus generated recommendations
 - **Live metrics** — overall average, log files, models detected, total samples
 - **Throughput chart** — per-model tokens/sec (Chart.js), re-themes with the UI
 - **Model breakdown** — table of every model with sample counts
@@ -70,7 +73,8 @@ Then open <http://localhost:3000>.
 `server.js` (Express) parses the raw logs via `logParser.js` and exposes:
 - `GET /api/dates` — available log dates for the filter
 - `GET /api/performance-data?date=YYYY-MM-DD` — per-model + overall metrics (default: all dates)
-- `GET /api/live` — a Server-Sent Events stream of new tokens/sec samples (seeded with a short trailing history)
+- `GET /api/live` — a Server-Sent Events stream of new tokens/sec samples (seeded with a short trailing history) plus `system` resource snapshots every 2 s
+- `GET /api/system` — one-shot CPU / RAM / LLM process / GPU reading with ~5 min history
 
 ```
 Node Interface/

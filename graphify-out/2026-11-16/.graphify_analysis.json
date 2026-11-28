@@ -1,0 +1,360 @@
+{
+  "communities": {
+    "0": [
+      "src_client_api",
+      "src_client_api_getdates",
+      "src_client_api_gethealth",
+      "src_client_api_getperformancedata",
+      "src_client_app",
+      "src_client_app_autorefreshlabel",
+      "src_client_app_autorefreshtoggle",
+      "src_client_app_connstatus",
+      "src_client_app_datefilterel",
+      "src_client_app_errorel",
+      "src_client_app_errormessageel",
+      "src_client_app_fetchdata",
+      "src_client_app_hideerror",
+      "src_client_app_lastmodels",
+      "src_client_app_lastupdatedel",
+      "src_client_app_livetogglebtn",
+      "src_client_app_livetogglelabel",
+      "src_client_app_loaddates",
+      "src_client_app_loadingel",
+      "src_client_app_refreshbtn",
+      "src_client_app_showerror",
+      "src_client_app_showloading",
+      "src_client_app_statustext",
+      "src_client_app_themelabel",
+      "src_client_app_themetoggle",
+      "src_client_app_toggleautorefresh",
+      "src_client_app_updatedashboard",
+      "src_client_app_updateevents",
+      "src_client_app_updatemodeltable",
+      "src_client_app_updatesessiontable",
+      "src_client_app_updatesourcefiles",
+      "src_client_charts_historical",
+      "src_client_charts_historical_chartcolors",
+      "src_client_charts_historical_colors",
+      "src_client_charts_historical_genchart",
+      "src_client_charts_historical_inithistoricalcharts",
+      "src_client_charts_historical_promptchart",
+      "src_client_charts_historical_updatehistoricalcharts",
+      "src_client_ui_status",
+      "src_client_ui_status_setconnectionstate",
+      "src_client_ui_theme",
+      "src_client_ui_theme_applytheme",
+      "src_client_ui_theme_seticonelements",
+      "src_client_ui_theme_themelabel",
+      "src_client_ui_theme_toggletheme",
+      "src_client_utils_formatting",
+      "src_client_utils_formatting_fmt",
+      "src_client_utils_formatting_round"
+    ],
+    "1": [
+      "node_interface_public_script",
+      "node_interface_public_script_appendlivepoint",
+      "node_interface_public_script_applytheme",
+      "node_interface_public_script_autorefreshlabel",
+      "node_interface_public_script_autorefreshtoggle",
+      "node_interface_public_script_chartcolors",
+      "node_interface_public_script_connectlive",
+      "node_interface_public_script_connstatus",
+      "node_interface_public_script_cssvar",
+      "node_interface_public_script_datefilterel",
+      "node_interface_public_script_disconnectlive",
+      "node_interface_public_script_errorel",
+      "node_interface_public_script_errormessageel",
+      "node_interface_public_script_fetchdata",
+      "node_interface_public_script_fmt",
+      "node_interface_public_script_hideerror",
+      "node_interface_public_script_initlivechart",
+      "node_interface_public_script_lastmodels",
+      "node_interface_public_script_lastupdatedel",
+      "node_interface_public_script_livedata",
+      "node_interface_public_script_livelabels",
+      "node_interface_public_script_livetogglebtn",
+      "node_interface_public_script_livetogglelabel",
+      "node_interface_public_script_loaddates",
+      "node_interface_public_script_loadingel",
+      "node_interface_public_script_refreshbtn",
+      "node_interface_public_script_rerendermodelcharts",
+      "node_interface_public_script_seedlive",
+      "node_interface_public_script_setconnectionstate",
+      "node_interface_public_script_setlivebadge",
+      "node_interface_public_script_setlivefile",
+      "node_interface_public_script_setlivereadout",
+      "node_interface_public_script_showerror",
+      "node_interface_public_script_showloading",
+      "node_interface_public_script_statustext",
+      "node_interface_public_script_themelabel",
+      "node_interface_public_script_themetoggle",
+      "node_interface_public_script_toggleautorefresh",
+      "node_interface_public_script_togglelive",
+      "node_interface_public_script_toggletheme",
+      "node_interface_public_script_updatebarchart",
+      "node_interface_public_script_updatedashboard",
+      "node_interface_public_script_updateevents",
+      "node_interface_public_script_updatelivechart",
+      "node_interface_public_script_updatemodeltable",
+      "node_interface_public_script_updatesessiontable",
+      "node_interface_public_script_updatesourcefiles"
+    ],
+    "2": [
+      "node_interface_public_assets_app",
+      "node_interface_public_assets_app_applytheme",
+      "node_interface_public_assets_app_connectlive",
+      "node_interface_public_assets_app_fetchdata",
+      "node_interface_public_assets_app_getdates",
+      "node_interface_public_assets_app_getperformancedata",
+      "node_interface_public_assets_app_hideerror",
+      "node_interface_public_assets_app_inithistoricalcharts",
+      "node_interface_public_assets_app_initlivechart",
+      "node_interface_public_assets_app_loaddates",
+      "node_interface_public_assets_app_setconnectionstate",
+      "node_interface_public_assets_app_seticonelements",
+      "node_interface_public_assets_app_showerror",
+      "node_interface_public_assets_app_showloading",
+      "node_interface_public_assets_app_toggleautorefresh",
+      "node_interface_public_assets_app_togglelive",
+      "node_interface_public_assets_app_toggletheme",
+      "node_interface_public_assets_app_updatedashboard",
+      "node_interface_public_assets_app_updateevents",
+      "node_interface_public_assets_app_updatehistoricalcharts",
+      "node_interface_public_assets_app_updatemodeltable",
+      "node_interface_public_assets_app_updatesessiontable",
+      "node_interface_public_assets_app_updatesourcefiles"
+    ],
+    "3": [
+      "node_interface_package",
+      "node_interface_package_author",
+      "node_interface_package_dependencies",
+      "node_interface_package_dependencies_express",
+      "node_interface_package_description",
+      "node_interface_package_devdependencies",
+      "node_interface_package_devdependencies_esbuild",
+      "node_interface_package_devdependencies_nodemon",
+      "node_interface_package_keywords",
+      "node_interface_package_license",
+      "node_interface_package_main",
+      "node_interface_package_name",
+      "node_interface_package_scripts",
+      "node_interface_package_scripts_build",
+      "node_interface_package_scripts_dev",
+      "node_interface_package_scripts_start",
+      "node_interface_package_scripts_test",
+      "node_interface_package_version",
+      "ref_esbuild",
+      "ref_express",
+      "ref_nodemon"
+    ],
+    "4": [
+      "node_interface_logparser",
+      "node_interface_logparser_filecache",
+      "node_interface_logparser_fs",
+      "node_interface_logparser_getdataforfile",
+      "node_interface_logparser_leafname",
+      "node_interface_logparser_log_root_env",
+      "node_interface_logparser_parselivelines",
+      "node_interface_logparser_parsetexttodata",
+      "node_interface_logparser_parsets",
+      "node_interface_logparser_path",
+      "node_interface_logparser_rationale_22",
+      "node_interface_logparser_readtailsamples",
+      "node_interface_logparser_round",
+      "node_interface_logparser_sample_root"
+    ],
+    "5": [
+      "node_interface_logger",
+      "node_interface_logger_levels",
+      "node_interface_logger_log",
+      "node_interface_logger_logger",
+      "node_interface_logparser_readnewlines",
+      "node_interface_server",
+      "node_interface_server_clientintervals",
+      "node_interface_server_express",
+      "node_interface_server_fs",
+      "node_interface_server_liveclients",
+      "node_interface_server_path",
+      "node_interface_server_recentwithin"
+    ],
+    "6": [
+      "node_interface_server_app",
+      "node_interface_server_app_getliveclientcount",
+      "ref_assert",
+      "ref_path",
+      "tests_api_test",
+      "tests_api_test_assert",
+      "tests_api_test_path",
+      "tests_sse_test",
+      "tests_sse_test_assert",
+      "tests_sse_test_delay"
+    ],
+    "7": [
+      "ref_fs",
+      "ref_os",
+      "tests_api_validation_test",
+      "tests_api_validation_test_assert",
+      "tests_api_validation_test_closeserver",
+      "tests_api_validation_test_fs",
+      "tests_api_validation_test_os",
+      "tests_api_validation_test_path",
+      "tests_api_validation_test_setupserver"
+    ],
+    "8": [
+      "src_client_charts_live",
+      "src_client_charts_live_addsample",
+      "src_client_charts_live_connectlive",
+      "src_client_charts_live_disconnectlive",
+      "src_client_charts_live_initlivechart",
+      "src_client_charts_live_livedata",
+      "src_client_charts_live_settext",
+      "src_client_charts_live_togglelive",
+      "src_client_charts_live_updatechart"
+    ],
+    "9": [
+      "node_interface_logparser_findactivelogfile",
+      "node_interface_logparser_getlogroot",
+      "node_interface_logparser_getperformancedata",
+      "node_interface_logparser_listdates",
+      "node_interface_logparser_listlogfiles",
+      "node_interface_logparser_listlogfiles_walk"
+    ],
+    "10": [
+      "node_interface_logparser_aggregate",
+      "node_interface_logparser_mean",
+      "tests_logparser_test",
+      "tests_logparser_test_assert",
+      "tests_logparser_test_path"
+    ],
+    "11": [
+      "generatereport"
+    ]
+  },
+  "cohesion": {
+    "0": 0.06826241134751773,
+    "1": 0.07123034227567067,
+    "2": 0.14624505928853754,
+    "3": 0.10952380952380952,
+    "4": 0.1978021978021978,
+    "5": 0.16666666666666666,
+    "6": 0.2222222222222222,
+    "7": 0.2222222222222222,
+    "8": 0.3333333333333333,
+    "9": 0.4666666666666667,
+    "10": 0.4,
+    "11": 1.0
+  },
+  "gods": [
+    {
+      "id": "src_client_app_updatedashboard",
+      "label": "updateDashboard()",
+      "degree": 9
+    },
+    {
+      "id": "node_interface_public_assets_app_fetchdata",
+      "label": "fetchData()",
+      "degree": 8
+    },
+    {
+      "id": "node_interface_public_assets_app_updatedashboard",
+      "label": "updateDashboard()",
+      "degree": 8
+    },
+    {
+      "id": "src_client_app_fetchdata",
+      "label": "fetchData()",
+      "degree": 8
+    },
+    {
+      "id": "node_interface_logparser_parsetexttodata",
+      "label": "parseTextToData()",
+      "degree": 7
+    },
+    {
+      "id": "node_interface_logparser_getperformancedata",
+      "label": "getPerformanceData()",
+      "degree": 7
+    },
+    {
+      "id": "node_interface_public_script_fetchdata",
+      "label": "fetchData()",
+      "degree": 7
+    },
+    {
+      "id": "node_interface_public_script_updatedashboard",
+      "label": "updateDashboard()",
+      "degree": 7
+    },
+    {
+      "id": "node_interface_public_script_connectlive",
+      "label": "connectLive()",
+      "degree": 7
+    },
+    {
+      "id": "node_interface_logparser_listlogfiles",
+      "label": "listLogFiles()",
+      "degree": 6
+    }
+  ],
+  "surprises": [
+    {
+      "source": "updateDashboard()",
+      "target": "setText()",
+      "source_files": [
+        "src/client/app.js",
+        "src/client/charts/live.js"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "bridges separate communities"
+    },
+    {
+      "source": "loadDates()",
+      "target": "getDates()",
+      "source_files": [
+        "src/client/app.js",
+        "src/client/api.js"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "cross-file semantic connection"
+    },
+    {
+      "source": "fetchData()",
+      "target": "getPerformanceData()",
+      "source_files": [
+        "src/client/app.js",
+        "src/client/api.js"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "cross-file semantic connection"
+    },
+    {
+      "source": "fetchData()",
+      "target": "setConnectionState()",
+      "source_files": [
+        "src/client/app.js",
+        "src/client/ui/status.js"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "cross-file semantic connection"
+    },
+    {
+      "source": "updateDashboard()",
+      "target": "initHistoricalCharts()",
+      "source_files": [
+        "src/client/app.js",
+        "src/client/charts/historical.js"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "cross-file semantic connection"
+    }
+  ],
+  "tokens": {
+    "input": 0,
+    "output": 0
+  }
+}

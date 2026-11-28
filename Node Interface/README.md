@@ -10,6 +10,8 @@ A local web dashboard that visualizes performance data for your LM Studio (Bioni
 - **Model sessions** — every model load with start time, load duration (seconds), context size, slots, threads, port, and vision support — so model comparisons happen on equal footing.
 - **Health & warnings** — recent warnings (`W` lines) and errors (`[ERROR]` lines, e.g. 500s / Jinja template exceptions) with timestamps, plus a truncated-output counter.
 - **Live throughput feed** — a continuously-updating generation tok/s line chart over Server-Sent Events (with a prompt-tok/s readout), active model, and new model loads announced in real time, so you never have to `tail` the log manually.
+- **System resources** — CPU % (overall + busiest core), RAM used/free, memory and CPU of LM Studio / Bionic / llama.cpp processes (override the name match with `LLM_PROCESS_MATCH="regex"`), and NVIDIA GPU utilisation/VRAM/temperature via `nvidia-smi` when available. Streamed every 2 s over the live SSE feed; sampling only runs while a dashboard is open.
+- **Context window & prompt cache** — from `stop processing: n_tokens = N` and the model's `n_ctx_slot`: average/peak context fill, requests at ≥80% of the window, prompt-cache reuse (share of the prompt not re-processed), messages per request, a per-request stacked chart, and recommendations. Per-model **Ctx peak** and **Cache reuse** columns in the breakdown table.
 - **Date filter** — pick a specific log date (`YYYY-MM-DD`) or view **all dates** (overall).
 - **Light / dark theme** with persistence (no flash on load).
 - **Auto-refresh** (optional 5s polling) + connection status indicator.
@@ -19,7 +21,8 @@ A local web dashboard that visualizes performance data for your LM Studio (Bioni
 | --- | --- |
 | `GET /api/dates` | Available log dates, newest first |
 | `GET /api/performance-data` | Full dashboard payload — per-model metrics (prompt + generation tok/s, tokens, draft acceptance, vision, load times), model sessions, health events (warnings/errors), overall stats — optionally scoped with `?date=YYYY-MM-DD` (default = all dates) |
-| `GET /api/live` | Server-Sent Events stream: `init` (active file + seeded history + active model), `sample` (completed task: generation + prompt tok/s), `model` (model load), `events` (warnings/errors), `meta` (log rotation) |
+| `GET /api/live` | Server-Sent Events stream: `init` (active file + seeded history + active model), `sample` (completed task: generation + prompt tok/s), `model` (model load), `events` (warnings/errors), `meta` (log rotation), `system` (resource snapshot every 2 s) |
+| `GET /api/system` | CPU / RAM / LLM-process / GPU snapshot + ~5 min history |
 | `GET /api/health` | Liveness + current log root |
 
 ## Getting Started
@@ -37,6 +40,7 @@ Open <http://localhost:3000>.
 Node Interface/
 ├── server.js           # Express server + /api/dates, /api/performance-data, /api/live (SSE)
 ├── logParser.js        # Self-contained raw-log parser (the dashboard's own data source)
+├── systemMonitor.js    # CPU / RAM / LLM process / GPU sampler (Node built-ins only)
 ├── package.json        # Node.js dependencies
 ├── public/
 │   ├── index.html      # Dashboard markup (terminal window layout)

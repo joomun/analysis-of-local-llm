@@ -1,4 +1,5 @@
 const assert = require('assert');
+const { describe, it, before, after } = require('node:test');
 const app = require('../Node Interface/server.js');
 
 // Helper to wait for a given number of milliseconds
@@ -7,12 +8,12 @@ function delay(ms){return new Promise(r=>setTimeout(r,ms));}
 describe('SSE lifecycle',()=>{
     let server;
     let port;
-    beforeAll(async () => {
+    before(async () => {
         server = app.listen(0); // random available port
         const addr = server.address();
         port = addr.port;
     });
-    afterAll(()=>{ if(server) server.close(); });
+    after(()=>{ if(server) server.close(); });
 
     it('client registers and disconnects correctly', async () => {
         assert.strictEqual(app.getLiveClientCount(),0);
