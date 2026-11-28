@@ -36,6 +36,7 @@
     { id: "Q4_0", bpw: 4.55, note: "Older 4-bit, fast on some CPUs/ARM." },
     { id: "MXFP4", bpw: 4.25, note: "4-bit float format used by gpt-oss." },
     { id: "IQ4_XS", bpw: 4.25, note: "Importance-matrix 4-bit, smaller than Q4_K_M." },
+    { id: "Q3_K_L", bpw: 4.27, note: "Largest 3-bit mix; a step below Q4_K_M." },
     { id: "Q3_K_M", bpw: 3.91, note: "Noticeable loss; use when RAM is tight." },
     { id: "IQ3_XXS", bpw: 3.06, note: "Aggressive; OK for big models (30B+)." },
     { id: "Q2_K", bpw: 2.96, note: "Large quality loss on small models." },
@@ -227,9 +228,13 @@
     const exact = models.find((m) => m.key === fileName);
     if (exact) return exact;
     const ft = new Set(norm(fileName).flatMap((t) => [t, ...t.split(".")]));
+    const sizes = (str) => new Set((String(str).toLowerCase().match(/(?:^|[^a-z0-9.])(\d+(?:\.\d+)?)b(?![a-z])/g) || []).map((x) => x.replace(/[^0-9.]/g, "")));
+    const fSizes = sizes(fileName);
     let best = null, bestScore = 0;
     for (const m of models) {
-      if (m.type && m.type !== "llm") continue;
+      if (m.type && m.type !== "llm" && m.type !== "embedding") continue;
+      const mSizes = sizes(`${m.key} ${m.display_name || ""} ${m.params_string || ""}`);
+      if (fSizes.size && mSizes.size && ![...fSizes].some((x) => mSizes.has(x))) continue;
       const mt = norm(`${m.key} ${m.display_name || ""}`).flatMap((t) => [t, ...t.split(".")]);
       const uniq = [...new Set(mt)];
       let score = uniq.filter((t) => ft.has(t)).length / Math.max(3, uniq.length);

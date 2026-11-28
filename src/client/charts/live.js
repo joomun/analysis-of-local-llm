@@ -125,6 +125,7 @@ export function connectLive() {
         addSample(s);
         showSample(s);
         if (liveChart) liveChart.update('none');
+        emit('sample', s);
     });
 
     eventSource.addEventListener('model', (e) => {

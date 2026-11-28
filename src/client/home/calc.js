@@ -13,6 +13,7 @@ export const QUANTS = [
     { id: 'Q4_0',     bpw: 4.55,  note: 'Older 4-bit, fast on some CPUs/ARM.' },
     { id: 'MXFP4',    bpw: 4.25,  note: '4-bit float format used by gpt-oss.' },
     { id: 'IQ4_XS',   bpw: 4.25,  note: 'Importance-matrix 4-bit, smaller than Q4_K_M.' },
+    { id: 'Q3_K_L',   bpw: 4.27,  note: 'Largest 3-bit mix; a step below Q4_K_M.' },
     { id: 'Q3_K_M',   bpw: 3.91,  note: 'Noticeable loss; use when RAM is tight.' },
     { id: 'IQ3_XXS',  bpw: 3.06,  note: 'Aggressive; OK for big models (30B+).' },
     { id: 'Q2_K',     bpw: 2.96,  note: 'Large quality loss on small models.' },
@@ -260,4 +261,105 @@ export function assessModel(m, machine) {
     if (verdict.id === 'keep' && actions.length) verdict = { id: 'keep', label: 'Recommended (tune settings)', level: 'good' };
 
     return { info: { ...info, params, active, quant }, arch, archSource, ctx, est, estQ8, score, verdict, reasons, actions: [...new Set(actions)], efficiency, uncertain, lowData };
+}
+
+
+/**
+ * Suggest load settings for a model from the logs on this machine.
+ * Picks the largest context (≤ what it was loaded with) that fits in VRAM,
+ * but tries to keep ≥ 1.25 × the peak context actually used.
+ * @returns {{ context_length, flash_attention, offload_kv_cache_to_gpu, parallel, notes: string[], fitsVram: boolean, totalGb: number }}
+ */
+export function recommendSettings(m, machine) {
+    const info = parseModelName(m.name);
+    const preset = matchPreset(m.name);
+    const params = preset ? preset.params : (info.params || 7);
+    const arch = preset ? preset : estimateArch(params);
+    const quant = info.quant || (preset && preset.quant) || 'Q4_K_M';
+    const base = {
+        params, active: preset ? preset.active : (info.active || params), bpw: bpwOf(quant),
+        layers: arch.layers, kvHeads: arch.kvHeads, headDim: arch.headDim,
+        kvBytes: 2, kvFactor: preset && preset.kvFactor ? preset.kvFactor : 1, vision: !!m.vision,
+        vramGb: machine.vramGb, ramGb: machine.ramGb, gpuBw: machine.gpuBw, ramBw: machine.ramBw,
+    };
+    const current = m.lastCtx || 32768;
+    const peak = (m.context && m.context.peakUsed) || 0;
+    if (!machine.vramGb) {
+        // CPU-only: VRAM fit is irrelevant; keep context moderate to save RAM and time.
+        const c = Math.min(current, 32768);
+        const e = estimate({ ...base, ctx: c });
+        return {
+            context_length: c, flash_attention: true, offload_kv_cache_to_gpu: false, parallel: 1, fitsVram: false, totalGb: e.totalGb,
+            notes: ['No GPU detected — the model runs from system RAM.', `Context capped at ${Math.round(c / 1024)}k (≈${e.totalGb.toFixed(1)} GB RAM) to keep prompts fast.`, 'Flash attention on, 1 parallel slot.'],
+        };
+    }
+    const steps = [262144, 131072, 98304, 65536, 49152, 32768, 24576, 16384, 8192, 4096];
+    const candidates = [...new Set([current, ...steps.filter((c) => c < current)])].sort((a, b) => b - a);
+    const notes = [];
+    let pick = null;
+    for (const c of candidates) {
+        const e = estimate({ ...base, ctx: c });
+        if (e.fitsVram) { pick = { c, e }; break; }
+    }
+    if (!pick) {
+        const c = Math.max(8192, candidates[candidates.length - 1]);
+        pick = { c, e: estimate({ ...base, ctx: c }) };
+        notes.push('Even small contexts do not fit fully in VRAM — consider a smaller quant or model.');
+    }
+    if (pick.c < current) notes.push(`Context ${Math.round(current / 1024)}k → ${Math.round(pick.c / 1024)}k so weights + KV cache fit in VRAM (≈${pick.e.totalGb.toFixed(1)} GB).`);
+    else notes.push(`Current context ${Math.round(current / 1024)}k already fits (≈${pick.e.totalGb.toFixed(1)} GB).`);
+    if (peak && peak > pick.c * 0.8) notes.push(`Heads-up: your peak usage was ${Math.round(peak / 1024)}k tokens — use bionic-rag / fresh chats so requests stay smaller.`);
+    if (!preset) notes.push('Architecture estimated from the model size — use "Estimate memory" for LM Studio’s own number.');
+    notes.push('Flash attention on, KV cache on GPU, 1 parallel slot (single-user agent work).');
+    return { context_length: pick.c, flash_attention: true, offload_kv_cache_to_gpu: true, parallel: 1, notes, fitsVram: pick.e.fitsVram, totalGb: pick.e.totalGb };
+}
+
+
+// ------------------------------------------------------------------ download advisor
+// Starting catalog. `download` is what LM Studio's POST /api/v1/models/download
+// accepts: a catalog id, or a Hugging Face link + quantization.
+// Architecture values are from the models' published configs.
+const STD_QUANTS = ['Q3_K_L', 'Q4_K_M', 'Q6_K', 'Q8_0'];
+export const CATALOG = [
+    { id: 'gpt-oss-20b', name: 'gpt-oss 20B', publisher: 'OpenAI', tags: ['general', 'reasoning', 'tools'], params: 20.9, active: 3.6, layers: 24, kvHeads: 8, headDim: 64, kvFactor: 0.5, maxCtx: 131072,
+      blurb: 'Fast MoE reasoning model with strong tool calling. Ships in MXFP4.', quants: ['MXFP4'], download: { model: 'openai/gpt-oss-20b' } },
+    { id: 'gpt-oss-120b', name: 'gpt-oss 120B', publisher: 'OpenAI', tags: ['general', 'reasoning', 'tools'], params: 117, active: 5.1, layers: 36, kvHeads: 8, headDim: 64, kvFactor: 0.5, maxCtx: 131072,
+      blurb: 'Much stronger big brother; needs ~64 GB+ of RAM + VRAM.', quants: ['MXFP4'], download: { model: 'openai/gpt-oss-120b' } },
+    { id: 'qwen3-coder-30b-a3b', name: 'Qwen3-Coder 30B-A3B', publisher: 'Qwen', tags: ['coding', 'tools', 'agent'], params: 30.5, active: 3.3, layers: 48, kvHeads: 4, headDim: 128, maxCtx: 262144,
+      blurb: 'MoE coding agent model — fast even when partly in RAM.', quants: STD_QUANTS, download: { hf: 'https://huggingface.co/lmstudio-community/Qwen3-Coder-30B-A3B-Instruct-GGUF' } },
+    { id: 'qwen3-32b', name: 'Qwen3 32B', publisher: 'Qwen', tags: ['general', 'reasoning', 'coding'], params: 32.8, active: 32.8, layers: 64, kvHeads: 8, headDim: 128, maxCtx: 131072,
+      blurb: 'Dense all-rounder; slow unless it fits in VRAM.', quants: STD_QUANTS, download: { hf: 'https://huggingface.co/lmstudio-community/Qwen3-32B-GGUF' } },
+    { id: 'qwen3-14b', name: 'Qwen3 14B', publisher: 'Qwen', tags: ['general', 'reasoning'], params: 14.8, active: 14.8, layers: 40, kvHeads: 8, headDim: 128, maxCtx: 131072,
+      blurb: 'Good balance for 12–16 GB GPUs.', quants: STD_QUANTS, download: { hf: 'https://huggingface.co/lmstudio-community/Qwen3-14B-GGUF' } },
+    { id: 'qwen3-8b', name: 'Qwen3 8B', publisher: 'Qwen', tags: ['general', 'fast'], params: 8.2, active: 8.2, layers: 36, kvHeads: 8, headDim: 128, maxCtx: 131072,
+      blurb: 'Small and quick; fine for simple tasks and testing.', quants: STD_QUANTS, download: { hf: 'https://huggingface.co/lmstudio-community/Qwen3-8B-GGUF' } },
+    { id: 'deepseek-r1-qwen3-8b', name: 'DeepSeek-R1-0528 Qwen3 8B', publisher: 'DeepSeek', tags: ['reasoning', 'fast'], params: 8.2, active: 8.2, layers: 36, kvHeads: 8, headDim: 128, maxCtx: 131072,
+      blurb: 'Small reasoning model distilled from DeepSeek-R1; thinks before answering.', quants: STD_QUANTS, download: { hf: 'https://huggingface.co/lmstudio-community/DeepSeek-R1-0528-Qwen3-8B-GGUF' } },
+    { id: 'mistral-small-3.2', name: 'Mistral Small 3.2 24B', publisher: 'Mistral', tags: ['general', 'tools', 'vision'], params: 23.6, active: 23.6, layers: 40, kvHeads: 8, headDim: 128, maxCtx: 131072,
+      blurb: 'Dense 24B with vision and solid instruction following.', quants: STD_QUANTS, download: { hf: 'https://huggingface.co/lmstudio-community/Mistral-Small-3.2-24B-Instruct-2506-GGUF' } },
+    { id: 'llama-3.1-8b', name: 'Llama 3.1 8B Instruct', publisher: 'Meta', tags: ['general', 'fast'], params: 8.0, active: 8.0, layers: 32, kvHeads: 8, headDim: 128, maxCtx: 131072,
+      blurb: 'Classic small model; widely supported.', quants: STD_QUANTS, download: { hf: 'https://huggingface.co/lmstudio-community/Meta-Llama-3.1-8B-Instruct-GGUF' } },
+    { id: 'nomic-embed', name: 'Nomic Embed Text v1.5', publisher: 'Nomic', tags: ['embedding'], embedding: true, params: 0.14, active: 0.14, layers: 12, kvHeads: 12, headDim: 64, maxCtx: 2048,
+      blurb: 'Embedding model used by bionic-rag for semantic search (~150 MB).', quants: ['Q8_0'], download: { hf: 'https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF' } },
+];
+
+/**
+ * For one catalog model, pick the best quant for this machine at `ctx`:
+ * the highest-quality quant that fits fully in VRAM; otherwise the one that
+ * fits in VRAM + RAM with the most on the GPU.
+ */
+export function adviseModel(entry, ctx, machine) {
+    const c = Math.min(ctx, entry.maxCtx || ctx);
+    const options = entry.quants.map((q) => {
+        const e = estimate({
+            params: entry.params, active: entry.active, bpw: bpwOf(q), ctx: entry.embedding ? Math.min(c, 2048) : c,
+            layers: entry.layers, kvHeads: entry.kvHeads, headDim: entry.headDim, kvBytes: 2, kvFactor: entry.kvFactor || 1,
+            vramGb: machine.vramGb, ramGb: machine.ramGb, gpuBw: machine.vramGb > 0 ? machine.gpuBw : 0, ramBw: machine.ramBw,
+        });
+        return { quant: q, bpw: bpwOf(q), est: e };
+    });
+    const byQuality = [...options].sort((a, b) => b.bpw - a.bpw);
+    const best = byQuality.find((o) => o.est.fitsVram) || [...options].filter((o) => o.est.fitsTotal).sort((a, b) => b.est.offloadPct - a.est.offloadPct || b.bpw - a.bpw)[0] || [...options].sort((a, b) => a.est.totalGb - b.est.totalGb)[0];
+    const fit = best.est.fitsVram ? 'fits' : best.est.fitsTotal ? 'partial' : 'no';
+    return { entry, ctx: c, best, options, fit };
 }

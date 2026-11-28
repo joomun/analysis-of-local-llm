@@ -36,13 +36,14 @@
       </div>
       <div class="hero">
         <h1>QA tests</h1>
-        <p class="subtitle">Run the same checks against any local model — JSON output, tool calling, reasoning, code reading and long-context recall — and compare models or settings with real numbers instead of impressions.</p>
+        <p class="subtitle">Run the same checks against any local model — JSON output, tool calling, reasoning, code reading and long-context recall — and compare models or settings with real numbers (speed, and GPU energy per answer) instead of impressions.</p>
       </div>
 
       <nav class="hub-nav" aria-label="Pages">
         <a class="btn" href="/">← Hub</a>
         <a class="btn" href="/control.html">Control panel</a>
         <a class="btn" href="/models.html">Model cards</a>
+        <a class="btn" href="/advisor.html">Download advisor</a>
         <a class="btn" href="/dashboard.html">Live dashboard</a>
         <button id="themeToggle" class="btn" type="button">
           <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -127,9 +128,11 @@
           <table>
             <thead><tr>
               <th scope="col"><span class="sr-only">Select</span></th><th scope="col">When</th><th scope="col">Model</th><th scope="col">Variant</th>
-              <th scope="col" class="num">Passed</th><th scope="col" class="num">Avg tok/s</th><th scope="col" class="num">Avg first token</th><th scope="col">Settings</th><th scope="col"></th>
+              <th scope="col" class="num">Passed</th><th scope="col" class="num">Avg tok/s</th><th scope="col" class="num">Avg first token</th>
+              <th scope="col" class="num" title="Average GPU power during the tests (nvidia-smi)">GPU W</th><th scope="col" class="num" title="GPU energy per answer">Energy/answer</th><th scope="col" class="num" title="Output tokens per joule of GPU energy — higher is more efficient">tok/J</th>
+              <th scope="col">Settings</th><th scope="col"></th>
             </tr></thead>
-            <tbody id="histBody"><tr><td colspan="9">Loading…</td></tr></tbody>
+            <tbody id="histBody"><tr><td colspan="12">Loading…</td></tr></tbody>
           </table>
         </div>
         <div id="runDetail"></div>

@@ -97,6 +97,17 @@ async function unloadAllOf(key) {
     return instances;
 }
 
+// ------------------------------------------------------------------ downloads
+/** Start a download: catalog id ("openai/gpt-oss-20b") or Hugging Face link (+ quantization). */
+async function download({ model, quantization }) {
+    const body = { model };
+    if (quantization) body.quantization = quantization;
+    return request('POST', '/api/v1/models/download', body, 60000);
+}
+async function downloadStatus(jobId) {
+    return request('GET', `/api/v1/models/download/status/${encodeURIComponent(jobId)}`);
+}
+
 // ------------------------------------------------------------------ CLI
 let lmsPathCache;
 function findLms() {
@@ -227,4 +238,4 @@ async function chat({ model, messages, tools, max_tokens = 1024, temperature = 0
     };
 }
 
-module.exports = { base, status, listModels, loadModel, unloadInstance, unloadAllOf, estimate, loadWithCli, chat, findLms };
+module.exports = { base, status, listModels, loadModel, unloadInstance, unloadAllOf, estimate, loadWithCli, chat, findLms, download, downloadStatus };

@@ -2,6 +2,7 @@
 // stats, calculator estimates for this machine and a keep / tweak / drop verdict.
 import { applyTheme, toggleTheme, setIconElements } from './ui/theme.js';
 import { GPUS, RAM_TYPES, assessModel } from './home/calc.js';
+import { matchRestModel } from './lib/hub-api.js';
 
 const $ = (id) => document.getElementById(id);
 const setText = (id, v) => { const e = $(id); if (e) e.textContent = v; };
@@ -10,6 +11,7 @@ const num = (v, d = 1) => (v == null || !Number.isFinite(Number(v)) ? '—' : Nu
 const VERDICT_ORDER = { keep: 0, tweak: 1, try: 2, drop: 3 };
 
 let perf = null;
+let qaRuns = [];
 let filter = 'all';
 let machineAuto = true;
 const machine = { vramGb: 16, ramGb: 32, gpuBw: 960, ramBw: 80, label: '' };
@@ -146,8 +148,9 @@ function card(m, a) {
       ${a.actions.length ? `<div class="mc-actions"><div class="advice-title">Suggested</div><ul class="advice-list">${a.actions.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
 
       <footer class="mc-foot">
-        <a class="btn btn-xs" href="/#calc=${encodeURIComponent(m.name)}">Open in calculator</a>
-        <a class="btn btn-xs" href="/dashboard.html">Live dashboard</a>
+        <a class="btn btn-xs btn-primary" href="/control.html?model=${encodeURIComponent(m.name)}&rec=1">Apply recommended settings</a>
+        <a class="btn btn-xs" href="/#calc=${encodeURIComponent(m.name)}">Calculator</a>
+        <a class="btn btn-xs" href="/qa.html">Test it</a>
       </footer>
     </article>`;
 }
@@ -156,6 +159,19 @@ function render() {
     if (!perf) return;
     const models = (perf.models || []).filter((m) => m.name);
     const assessed = models.map((m) => ({ m, a: assessModel(m, machine) }));
+    // Attach the latest QA run for each model (QA runs use LM Studio keys).
+    const keys = [...new Set(qaRuns.map((r) => r.model))].map((k) => ({ key: k, type: 'llm' }));
+    for (const { m, a } of assessed) {
+        const k = matchRestModel(m.name, keys);
+        const run = k ? [...qaRuns].reverse().find((r) => r.model === k.key) : null;
+        if (!run || !run.summary) continue;
+        const s = run.summary;
+        const bits = [`${s.passed}/${s.total} QA tests passed`];
+        if (s.avgTokPerSec != null) bits.push(`${s.avgTokPerSec} tok/s`);
+        if (s.tokPerJ != null) bits.push(`${s.tokPerJ} tok/J`);
+        if (s.avgJPerAnswer != null) bits.push(`${s.avgJPerAnswer} J/answer`);
+        a.reasons.push({ level: s.passed / s.total >= 0.75 ? 'good' : 'warn', text: `Last QA run: ${bits.join(' · ')}.` });
+    }
 
     const counts = { keep: 0, tweak: 0, try: 0, drop: 0 };
     assessed.forEach(({ a }) => { counts[a.verdict.id]++; });
@@ -226,6 +242,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }));
 
     loadDates();
+    fetch('/api/qa/results').then((r) => r.json()).then((j) => { qaRuns = j.runs || []; render(); }).catch(() => {});
     loadPerf();
     detectMachine();
 });

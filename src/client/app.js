@@ -145,7 +145,20 @@ document.addEventListener('DOMContentLoaded',()=>{
     initLiveChart();
     initSystemChart();
     initContextChart();
+    // Efficiency: last generation tok/s ÷ GPU power right now.
+    let lastTps = null;
+    const showEff = (snap) => {
+        const w = snap && snap.gpu ? snap.gpu.powerW : null;
+        const el = document.getElementById('liveEff');
+        const lab = document.getElementById('liveEffLabel');
+        if (!el) return;
+        if (w == null) { el.textContent = '–'; if (lab) lab.textContent = 'efficiency (needs NVIDIA)'; return; }
+        if (lab) lab.textContent = `efficiency · GPU ${Math.round(w)} W`;
+        el.textContent = lastTps != null && w > 0 ? (lastTps / w).toFixed(2) : '–';
+    };
+    onLive('sample', (s) => { if (s.tps != null && Number.isFinite(Number(s.tps))) lastTps = Number(s.tps); });
     onLive('system', (snap) => {
+        showEff(snap);
         onSystemSample(snap);
         // Refresh resource-based recommendations at most every 10 s.
         const now = Date.now();

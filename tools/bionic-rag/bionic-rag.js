@@ -355,7 +355,22 @@ async function callTool(name, a = {}) {
     }
 }
 
+// Heartbeat so the LLM Hub's setup checklist can see that Bionic started us.
+const HEARTBEAT = path.join(require('os').homedir(), '.bionic-rag', 'status.json');
+let lastBeat = 0;
+function heartbeat(extra = {}) {
+    if (Date.now() - lastBeat < 30000 && !extra.force) return;
+    lastBeat = Date.now();
+    try {
+        fs.mkdirSync(path.dirname(HEARTBEAT), { recursive: true });
+        let prev = {};
+        try { prev = JSON.parse(fs.readFileSync(HEARTBEAT, 'utf8')); } catch { /* first run */ }
+        fs.writeFileSync(HEARTBEAT, JSON.stringify({ ...prev, root: ROOT, pid: process.pid, embedModel: EMBED_MODEL, lastSeen: new Date().toISOString(), ...extra, force: undefined }, null, 1));
+    } catch { /* never break the MCP server over this */ }
+}
+
 function serve() {
+    heartbeat({ startedAt: new Date().toISOString(), force: true });
     const send = (msg) => process.stdout.write(JSON.stringify(msg) + '\n');
     let buf = '';
     process.stdin.setEncoding('utf8');
@@ -394,6 +409,7 @@ function serve() {
                 case 'ping': return reply({});
                 case 'tools/list': return reply({ tools: TOOLS });
                 case 'tools/call': {
+                    heartbeat({ lastToolCall: new Date().toISOString(), lastTool: params.name, force: true });
                     try {
                         const text = await callTool(params.name, params.arguments || {});
                         return reply({ content: [{ type: 'text', text }] });

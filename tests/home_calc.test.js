@@ -75,3 +75,16 @@ describe('Model assessment', () => {
         assert.strictEqual(a.uncertain, true);
     });
 });
+
+describe('Download advisor', () => {
+    it('picks the best quant that fits VRAM, or flags it does not fit', async () => {
+        const { CATALOG, adviseModel } = await import(pathToFileURL(path.join(__dirname, '../src/client/home/calc.js')).href);
+        const m16 = { vramGb: 16, ramGb: 48, gpuBw: 960, ramBw: 80 };
+        const q8b = adviseModel(CATALOG.find((e) => e.id === 'qwen3-8b'), 32768, m16);
+        assert.strictEqual(q8b.fit, 'fits');
+        assert.strictEqual(q8b.best.quant, 'Q8_0'); // 8B at Q8 + 32k ctx fits in 16 GB
+        const big = adviseModel(CATALOG.find((e) => e.id === 'gpt-oss-120b'), 32768, { vramGb: 8, ramGb: 16, gpuBw: 272, ramBw: 50 });
+        assert.strictEqual(big.fit, 'no');
+        for (const e of CATALOG) assert.ok(e.download.model || /^https:\/\/huggingface\.co\//.test(e.download.hf), e.id);
+    });
+});

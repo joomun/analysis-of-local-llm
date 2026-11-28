@@ -47,16 +47,31 @@
         <a class="btn" href="/models.html">Model cards</a>
         <a class="btn" href="/control.html">Control panel</a>
         <a class="btn" href="/qa.html">QA tests</a>
-        <a class="btn" href="#health">Health</a>
-        <a class="btn" href="#learn">Learn</a>
-        <a class="btn" href="#calculator">Calculator</a>
-        <a class="btn" href="#explore">Explore the repo</a>
+        <a class="btn" href="/advisor.html">Download advisor</a>
+
         <button id="themeToggle" class="btn" type="button">
           <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
           <span id="themeLabel">Theme</span>
         </button>
       </nav>
+      <nav class="page-links" aria-label="On this page">
+        <span class="hcard-sub">On this page:</span>
+        <a href="#setup">Checklist</a><a href="#health">Health</a><a href="#learn">Learn</a><a href="#calculator">Calculator</a><a href="#explore">Explore the repo</a>
+      </nav>
+
+      <!-- GETTING STARTED -->
+      <section id="setup" class="panel" aria-labelledby="setupTitle">
+        <div class="panel-head">
+          <h2 id="setupTitle">Getting started checklist</h2>
+          <button class="btn btn-xs" type="button" id="setupToggle" aria-expanded="true">Hide</button>
+        </div>
+        <div class="setup-progress">
+          <div class="meter"><span class="meter-fill" id="setupBar"></span></div>
+          <span class="hcard-sub" id="setupText">checking…</span>
+        </div>
+        <ol class="setup-list" id="setupList"><li>Checking your setup…</li></ol>
+      </section>
 
       <!-- HEALTH -->
       <section id="health" class="panel" aria-labelledby="healthTitle">
@@ -318,6 +333,12 @@
             <h3>QA tests</h3>
             <p>Repeatable checks (JSON, tool calls, reasoning, code, long context), A/B settings experiments, history and CSV export.</p>
             <code>Node Interface/public/qa.html</code>
+          </a>
+          <a class="ecard" href="/advisor.html">
+            <div class="ecard-tag">download</div>
+            <h3>Download advisor</h3>
+            <p>Which models fit your GPU at your context length, the best quant for each, and a download button straight into LM Studio.</p>
+            <code>Node Interface/public/advisor.html</code>
           </a>
           <a class="ecard" href="/docs/BIONIC_CONTEXT_AND_RAG_GUIDE.md" target="_blank">
             <div class="ecard-tag">guide</div>

@@ -192,6 +192,39 @@ async function sampleGpu() {
 
 function round1(v) { return Math.round(v * 10) / 10; }
 
+/** One immediate nvidia-smi power reading in watts (null without an NVIDIA GPU). */
+async function readGpuPower() {
+    if (Date.now() < gpuDisabledUntil) return null;
+    const out = await run('nvidia-smi', ['--query-gpu=power.draw,utilization.gpu', '--format=csv,noheader,nounits'], 3000);
+    if (!out) { gpuDisabledUntil = Date.now() + GPU_RETRY_MS; return null; }
+    const w = Number(String(out).split('\n')[0].split(',')[0]);
+    return Number.isFinite(w) ? w : null;
+}
+
+/**
+ * Sample GPU power every `intervalMs` while `promise` runs.
+ * Returns { result, avgW, maxW, samples } — avgW is null without nvidia-smi.
+ */
+async function measurePower(promiseFactory, intervalMs = 1000) {
+    const watts = [];
+    let stopped = false;
+    const loop = (async () => {
+        while (!stopped) {
+            const w = await readGpuPower();
+            if (w !== null) watts.push(w);
+            if (w === null && !watts.length) return; // no GPU: stop sampling
+            await new Promise((r) => setTimeout(r, intervalMs));
+        }
+    })();
+    try {
+        const result = await promiseFactory();
+        return { result, avgW: watts.length ? round1(watts.reduce((a, b) => a + b, 0) / watts.length) : null, maxW: watts.length ? Math.max(...watts) : null, samples: watts.length };
+    } finally {
+        stopped = true;
+        await Promise.race([loop, new Promise((r) => setTimeout(r, 50))]);
+    }
+}
+
 function snapshot() {
     return { ...latest, cpu: { ...latest.cpu }, ram: { ...latest.ram }, llm: { ...latest.llm } };
 }
@@ -242,4 +275,4 @@ async function getSystemInfo() {
     return { ...snapshot(), history: history.slice() };
 }
 
-module.exports = { subscribe, getSystemInfo, snapshot, _sampleCpuRam: sampleCpuRam, _stop: stop };
+module.exports = { subscribe, getSystemInfo, snapshot, readGpuPower, measurePower, _sampleCpuRam: sampleCpuRam, _stop: stop };

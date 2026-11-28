@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#070a11">
+    <title>Download advisor — Local LLM Hub</title>
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('dashboard-theme');
+                var theme = (saved === 'light' || saved === 'dark') ? saved
+                    : (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+                document.documentElement.setAttribute('data-theme', theme);
+            } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="shell">
+  <section class="terminal" aria-label="Download advisor">
+    <header class="terminal-bar">
+      <div class="dots" aria-hidden="true"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span></div>
+      <div class="terminal-title"><span class="path">joomun@portfolio:~$</span> <span class="cmd">llm-advisor</span></div>
+      <div class="terminal-status" id="connStatus" role="status"><span class="status-dot" aria-hidden="true"></span><span id="statusText">connecting</span></div>
+    </header>
+
+    <div class="terminal-body">
+      <div class="prompt-line" aria-hidden="true">
+        <span class="prompt-user">visitor@hub</span><span class="prompt-sep">:~$</span>
+        <span class="prompt-cmd">lms get --fits-my-gpu</span><span class="cursor"></span>
+      </div>
+      <div class="hero">
+        <h1>Download advisor</h1>
+        <p class="subtitle" id="heroText">Which models fit your machine, at which quantization, and how fast they should run — then download them straight into LM Studio.</p>
+      </div>
+
+      <nav class="hub-nav" aria-label="Pages">
+        <a class="btn" href="/">← Hub</a>
+        <a class="btn" href="/models.html">Model cards</a>
+        <a class="btn" href="/control.html">Control panel</a>
+        <a class="btn" href="/qa.html">QA tests</a>
+        <button id="themeToggle" class="btn" type="button">
+          <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <span id="themeLabel">Theme</span>
+        </button>
+      </nav>
+
+      <section class="panel" aria-labelledby="optTitle">
+        <div class="panel-head">
+          <h2 id="optTitle">Your needs</h2>
+          <span class="panel-hint" id="machineHint">detecting machine…</span>
+        </div>
+        <div class="controls mc-controls">
+          <label class="date-filter" for="aCtx"><span class="date-filter-label">Context</span>
+            <select id="aCtx">
+              <option value="8192">8k — chat</option>
+              <option value="16384">16k</option>
+              <option value="32768" selected>32k — agent + RAG</option>
+              <option value="65536">64k</option>
+              <option value="131072">128k — long documents</option>
+            </select>
+          </label>
+          <label class="date-filter" for="aUse"><span class="date-filter-label">Use</span>
+            <select id="aUse">
+              <option value="">Anything</option>
+              <option value="coding">Coding</option>
+              <option value="agent">Agent / tools</option>
+              <option value="reasoning">Reasoning</option>
+              <option value="fast">Small &amp; fast</option>
+              <option value="embedding">Embeddings (for bionic-rag)</option>
+            </select>
+          </label>
+          <label class="date-filter" for="aShow"><span class="date-filter-label">Show</span>
+            <select id="aShow">
+              <option value="fits">Fits VRAM or partly</option>
+              <option value="all">All models</option>
+            </select>
+          </label>
+          <span class="last-updated" id="aCount">—</span>
+        </div>
+        <div class="mc-summary adv-summary">
+          <div class="mc-sum" data-level="good"><span class="mc-sum-n" id="nFits">–</span><span class="mc-sum-l">fit fully in VRAM</span></div>
+          <div class="mc-sum" data-level="warn"><span class="mc-sum-n" id="nPartial">–</span><span class="mc-sum-l">run partly from RAM</span></div>
+          <div class="mc-sum" data-level="bad"><span class="mc-sum-n" id="nNo">–</span><span class="mc-sum-l">don't fit</span></div>
+          <div class="mc-sum" data-level="info"><span class="mc-sum-n" id="nHave">–</span><span class="mc-sum-l">already downloaded</span></div>
+        </div>
+      </section>
+
+      <div class="mc-grid" id="advCards" aria-live="polite"><div class="panel">Loading…</div></div>
+
+      <section class="panel" aria-labelledby="customTitle">
+        <div class="panel-head">
+          <h2 id="customTitle">Any other model (Hugging Face link)</h2>
+          <span class="panel-hint">estimate first, then download</span>
+        </div>
+        <form class="calc form" id="customForm" onsubmit="return false">
+          <div class="calc-inputs">
+            <fieldset>
+              <legend>Model</legend>
+              <label>Hugging Face repo URL<input id="cUrl" type="text" placeholder="https://huggingface.co/lmstudio-community/…-GGUF"></label>
+              <div class="calc-row calc-row--3">
+                <label>Quant<select id="cQuant"></select></label>
+                <label>Params (B)<input id="cParams" type="number" min="0.1" step="0.1" value="14"></label>
+                <label>Active (B)<input id="cActive" type="number" min="0.1" step="0.1" value="14"></label>
+              </div>
+            </fieldset>
+          </div>
+          <div class="calc-out">
+            <div class="calc-verdict" id="cVerdict" data-level="good">—</div>
+            <div class="calc-stats">
+              <div><div class="stat-label">Download ≈</div><div class="calc-num" id="cSize">–</div></div>
+              <div><div class="stat-label">Memory at ctx</div><div class="calc-num" id="cTotal">–</div></div>
+              <div><div class="stat-label">Est. speed</div><div class="calc-num" id="cTps">–</div></div>
+            </div>
+            <div class="ctl-actions"><button class="btn btn-primary" type="button" id="cDownload">Download…</button></div>
+            <p class="calc-note">Architecture is estimated from the size. LM Studio picks the GGUF file matching the quant in that repo.</p>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="dlTitle">
+        <div class="panel-head"><h2 id="dlTitle">Downloads</h2><span class="panel-hint">this browser</span></div>
+        <div id="dlList" class="dl-list"><div class="events-empty">No downloads started from here</div></div>
+      </section>
+
+      <p class="calc-note">The catalog is a curated starting list (repo names checked at the time of writing). Estimates use the same formulas as the calculator; "Est. speed" is an upper bound — compare with the QA tests after downloading.</p>
+    </div>
+
+    <footer class="terminal-foot">
+      <span>Local LLM Hub</span><span class="sep">·</span><span>download advisor</span>
+    </footer>
+  </section>
+</main>
+<script src="/assets/advisor.js"></script>
+</body>
+</html>

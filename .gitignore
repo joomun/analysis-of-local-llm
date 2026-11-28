@@ -57,3 +57,6 @@ npm-debug.log
 
 # bionic-rag vector index
 .bionic-rag/
+
+# QA test results (local)
+Node Interface/data/

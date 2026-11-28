@@ -170,6 +170,68 @@ async function loadSys() {
     applySystemToCalc();
 }
 
+// ------------------------------------------------------------------ setup checklist
+const MANUAL_KEY = 'llmhub-setup-manual';
+const manual = () => { try { return JSON.parse(localStorage.getItem(MANUAL_KEY) || '{}'); } catch { return {}; } };
+function setManual(id, v) { const m = manual(); m[id] = v; try { localStorage.setItem(MANUAL_KEY, JSON.stringify(m)); } catch { /* ignore */ } }
+const RAG_CMD = 'node <repo>\\tools\\bionic-rag\\bionic-rag.js serve --root <your project>';
+
+async function loadSetup() {
+    let s;
+    try { s = await (await fetch('/api/setup-status')).json(); } catch { return; }
+    const man = manual();
+    const loaded = (s.models && s.models.loaded) || [];
+    const tuned = loaded.some((i) => i.config.flash_attention !== false && (i.config.parallel == null || i.config.parallel <= 1));
+    const beat = s.rag && s.rag.heartbeat && s.rag.heartbeat.lastSeen ? new Date(s.rag.heartbeat.lastSeen) : null;
+    const ragSeen = !!beat && Date.now() - beat.getTime() < 14 * 86400e3;
+    const last = s.qa && s.qa.last;
+    const qaPass = last && last.summary && last.summary.total ? last.summary.passed / last.summary.total >= 0.75 : false;
+    const steps = [
+        { id: 'logs', done: s.logs.found, title: 'Bionic logs found',
+          ok: `Reading ${s.logs.days} day${s.logs.days === 1 ? '' : 's'} of logs from ${s.logs.root}`,
+          todo: 'Using the bundled sample logs. Run a chat in Bionic once so it writes logs to ~/.lmstudio/apps/bionic/server-logs.', href: '/dashboard.html', cta: 'Open dashboard' },
+        { id: 'api', done: s.lms.reachable, title: 'Local Model API is on',
+          ok: `Connected to ${s.lms.url}`, todo: 'In Bionic open Settings → Local Model API and turn the server on (port 1234).', href: '/control.html', cta: 'Connection help' },
+        { id: 'loaded', done: loaded.length > 0, title: 'A chat model is loaded',
+          ok: loaded.map((i) => i.key).join(', '), todo: 'Load a model in Bionic, or from the control panel.', href: '/control.html', cta: 'Control panel' },
+        { id: 'tuned', done: tuned, title: 'Load settings tuned',
+          ok: 'Flash attention on and 1 parallel slot.', todo: loaded.length ? 'Your loaded model uses several parallel slots or no flash attention — apply the recommended settings.' : 'Load a model first.', href: '/control.html?rec=1' + (loaded[0] ? `&model=${encodeURIComponent(loaded[0].key)}` : ''), cta: 'Apply recommended' },
+        { id: 'embed', done: s.embedding.available.length > 0, title: 'Embedding model available',
+          ok: s.embedding.available.join(', '), todo: 'bionic-rag needs an embedding model for semantic search (Nomic Embed, ~150 MB).', href: '/advisor.html?use=embedding', cta: 'Download one' },
+        { id: 'rag', done: ragSeen || s.rag.inMcpJson || !!man.rag, manual: true, title: 'bionic-rag added to Bionic',
+          ok: ragSeen ? `Last used ${beat.toLocaleString()}${s.rag.heartbeat.root ? ` on ${s.rag.heartbeat.root}` : ''}` : 'Marked as done.',
+          todo: `Settings → MCP → Custom MCP → On this computer, command: ${RAG_CMD}`, href: '/docs/BIONIC_CONTEXT_AND_RAG_GUIDE.md', cta: 'Setup guide' },
+        { id: 'prompt', done: !!man.prompt, manual: true, title: 'Compact system prompt in Bionic',
+          ok: 'Marked as done.', todo: 'Paste the ~800-token prompt with context-discipline rules into Bionic’s system prompt.', href: '/docs/BIONIC_SYSTEM_PROMPT_COMPACT.md', cta: 'Open prompt' },
+        { id: 'qa', done: qaPass, title: 'First QA run passed',
+          ok: last ? `${last.model}: ${last.summary.passed}/${last.summary.total} passed` : '', todo: last ? `Last run ${last.model}: ${last.summary.passed}/${last.summary.total} — aim for ≥ 75%.` : 'Run the QA suite once to get a baseline for your model.', href: '/qa.html', cta: 'Run tests' },
+    ];
+    const done = steps.filter((x) => x.done).length;
+    $('setupBar').style.width = `${(100 * done) / steps.length}%`;
+    setText('setupText', done === steps.length ? `All ${steps.length} steps done — you're set up.` : `${done} of ${steps.length} done`);
+    $('setupList').innerHTML = steps.map((x) => `
+      <li class="setup-step ${x.done ? 'is-done' : ''}">
+        <span class="setup-check" aria-hidden="true">${x.done ? '✓' : ''}</span>
+        <div class="setup-body">
+          <div class="setup-title">${esc(x.title)}${x.done ? '' : ' <span class="badge">to do</span>'}</div>
+          <div class="hcard-sub wrap">${esc(x.done ? x.ok : x.todo)}</div>
+        </div>
+        <div class="setup-actions">
+          ${x.manual ? `<label class="check hcard-sub"><input type="checkbox" data-manual="${x.id}" ${man[x.id] ? 'checked' : ''}> done</label>` : ''}
+          <a class="btn btn-xs" href="${esc(x.href)}" ${x.href.startsWith('/docs/') ? 'target="_blank"' : ''}>${esc(x.cta)}</a>
+        </div>
+      </li>`).join('');
+    // Collapse automatically once everything is done (user can reopen).
+    let pref = null;
+    try { pref = localStorage.getItem('llmhub-setup-hidden'); } catch { /* ignore */ }
+    setSetupHidden(pref === '1' || (pref === null && done === steps.length));
+}
+function setSetupHidden(h) {
+    $('setupList').classList.toggle('hidden', h);
+    $('setupToggle').textContent = h ? 'Show' : 'Hide';
+    $('setupToggle').setAttribute('aria-expanded', String(!h));
+}
+
 // ------------------------------------------------------------------ learn
 function renderQuantTable() {
     const tbody = $('quantTable');
@@ -353,6 +415,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     renderQuantTable();
     initCalc();
+    loadSetup();
+    $('setupToggle').addEventListener('click', () => {
+        const h = !$('setupList').classList.contains('hidden');
+        try { localStorage.setItem('llmhub-setup-hidden', h ? '1' : '0'); } catch { /* ignore */ }
+        setSetupHidden(h);
+    });
+    document.addEventListener('change', (e) => {
+        const c = e.target.closest('[data-manual]');
+        if (c) { setManual(c.dataset.manual, c.checked); loadSetup(); }
+    });
     loadPerf();
     loadSys();
     setInterval(loadSys, 10000);   // light: CPU/RAM/GPU snapshot

@@ -220,6 +220,7 @@
       addSample(s);
       showSample(s);
       if (liveChart) liveChart.update("none");
+      emit("sample", s);
     });
     eventSource.addEventListener("model", (e) => {
       const m = JSON.parse(e.data);
@@ -342,6 +343,7 @@
       const bits = [gpu.name, `${gb(gpu.memUsedMb).toFixed(1)}/${gb(gpu.memTotalMb).toFixed(1)} GB`];
       if (gpu.utilPct !== null) bits.push(`${gpu.utilPct}% util`);
       if (gpu.tempC !== null) bits.push(`${gpu.tempC}\xB0C`);
+      if (gpu.powerW != null) bits.push(`${Math.round(gpu.powerW)} W`);
       setText2("sysGpuSub", bits.join(" \xB7 "));
       const sub = el("sysGpuSub");
       if (sub) sub.title = bits.join(" \xB7 ");
@@ -897,7 +899,25 @@
     initLiveChart();
     initSystemChart();
     initContextChart();
+    let lastTps = null;
+    const showEff = (snap) => {
+      const w = snap && snap.gpu ? snap.gpu.powerW : null;
+      const el3 = document.getElementById("liveEff");
+      const lab = document.getElementById("liveEffLabel");
+      if (!el3) return;
+      if (w == null) {
+        el3.textContent = "\u2013";
+        if (lab) lab.textContent = "efficiency (needs NVIDIA)";
+        return;
+      }
+      if (lab) lab.textContent = `efficiency \xB7 GPU ${Math.round(w)} W`;
+      el3.textContent = lastTps != null && w > 0 ? (lastTps / w).toFixed(2) : "\u2013";
+    };
+    onLive("sample", (s) => {
+      if (s.tps != null && Number.isFinite(Number(s.tps))) lastTps = Number(s.tps);
+    });
     onLive("system", (snap) => {
+      showEff(snap);
       onSystemSample(snap);
       const now = Date.now();
       if (lastContext && (!onLive._t || now - onLive._t > 1e4)) {

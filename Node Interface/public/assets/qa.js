@@ -58,6 +58,7 @@
   var models = [];
   var polling = null;
   var selected = /* @__PURE__ */ new Set();
+  var fmtJ = (v) => v == null ? "\u2014" : v >= 1e3 ? `${(v / 1e3).toFixed(1)} kJ` : `${Math.round(v)} J`;
   var fmtMs = (v) => v == null ? "\u2014" : v >= 1e3 ? `${(v / 1e3).toFixed(1)} s` : `${Math.round(v)} ms`;
   var fmtWhen = (iso) => {
     const d = new Date(iso);
@@ -189,7 +190,7 @@
     runs = (await getJson("/api/qa/results")).runs.slice().reverse();
     const tbody = $("histBody");
     if (!runs.length) {
-      tbody.innerHTML = '<tr><td colspan="9">No runs yet \u2014 run the suite above.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="12">No runs yet \u2014 run the suite above.</td></tr>';
       return;
     }
     tbody.innerHTML = runs.map((r) => {
@@ -203,6 +204,9 @@
           <td class="num ${pct === 1 ? "txt-good" : pct < 0.6 ? "txt-crit" : "txt-warn"}">${s.passed}/${s.total}</td>
           <td class="num">${s.avgTokPerSec ?? "\u2014"}</td>
           <td class="num">${fmtMs(s.avgTtftMs)}</td>
+          <td class="num">${s.avgW != null ? `${Math.round(s.avgW)} W` : "\u2014"}</td>
+          <td class="num">${fmtJ(s.avgJPerAnswer)}</td>
+          <td class="num">${s.tokPerJ ?? "\u2014"}</td>
           <td class="hcard-sub">${esc(cfgText(r.loadConfig))}</td>
           <td class="row-actions"><button class="btn btn-xs" data-show="${esc(r.id)}">Details</button> <button class="btn btn-xs" data-del="${esc(r.id)}" aria-label="Delete run">\u2715</button></td>
         </tr>`;
@@ -215,7 +219,7 @@
     $("runDetail").innerHTML = `
       <h3 class="sub-head">${esc(r.model)}${r.label ? ` \u2014 ${esc(r.label)}` : ""} \xB7 ${esc(fmtWhen(r.startedAt))}</h3>
       <div class="table-scroll"><table>
-        <thead><tr><th>Test</th><th>Result</th><th>Detail</th><th class="num">First token</th><th class="num">tok/s</th><th class="num">Tokens</th><th>Answer</th></tr></thead>
+        <thead><tr><th>Test</th><th>Result</th><th>Detail</th><th class="num">First token</th><th class="num">tok/s</th><th class="num">Tokens</th><th class="num">GPU W</th><th class="num">Energy</th><th class="num">tok/J</th><th>Answer</th></tr></thead>
         <tbody>${r.results.map((t) => `<tr>
           <td>${esc(t.name)}<br><span class="badge">${esc(t.category)}</span></td>
           <td><span class="mc-verdict" data-level="${t.pass ? "good" : "bad"}">${t.pass ? "PASS" : t.error ? "ERROR" : "FAIL"}</span></td>
@@ -223,6 +227,9 @@
           <td class="num">${fmtMs(t.ttftMs)}</td>
           <td class="num">${t.tokPerSec ?? "\u2014"}</td>
           <td class="num">${t.completionTokens ?? "\u2014"}${t.reasoningChars ? '<br><span class="hcard-sub">+reasoning</span>' : ""}</td>
+          <td class="num">${t.avgW != null ? Math.round(t.avgW) : "\u2014"}</td>
+          <td class="num">${fmtJ(t.energyJ)}</td>
+          <td class="num">${t.tokPerJ ?? "\u2014"}</td>
           <td><code class="qa-out" title="${esc(t.output || "")}">${esc((t.output || "").slice(0, 120))}</code></td>
         </tr>`).join("")}</tbody>
       </table></div>`;
@@ -233,20 +240,20 @@
     if (sel.length < 2) return;
     const testIds = [...new Set(sel.flatMap((r) => r.results.map((t) => t.id)))];
     const head = `<thead><tr><th>Test</th>${sel.map((r) => `<th>${esc(r.label || r.model)}<br><span class="hcard-sub">${esc(cfgText(r.loadConfig))}</span></th>`).join("")}</tr></thead>`;
-    const cell = (t) => !t ? "<td>\u2014</td>" : `<td><span class="mc-verdict" data-level="${t.pass ? "good" : "bad"}">${t.pass ? "PASS" : "FAIL"}</span> <span class="hcard-sub">${t.tokPerSec ?? "\u2014"} tok/s \xB7 ${fmtMs(t.ttftMs)}</span></td>`;
+    const cell = (t) => !t ? "<td>\u2014</td>" : `<td><span class="mc-verdict" data-level="${t.pass ? "good" : "bad"}">${t.pass ? "PASS" : "FAIL"}</span> <span class="hcard-sub">${t.tokPerSec ?? "\u2014"} tok/s \xB7 ${fmtMs(t.ttftMs)}${t.energyJ != null ? ` \xB7 ${fmtJ(t.energyJ)}` : ""}</span></td>`;
     const rows = testIds.map((id) => {
       const name = (sel.flatMap((r) => r.results).find((t) => t.id === id) || {}).name || id;
       return `<tr><td>${esc(name)}</td>${sel.map((r) => cell(r.results.find((t) => t.id === id))).join("")}</tr>`;
     });
-    const sum = `<tr class="is-changed"><td><strong>Summary</strong></td>${sel.map((r) => `<td><strong>${r.summary.passed}/${r.summary.total}</strong> \xB7 ${r.summary.avgTokPerSec ?? "\u2014"} tok/s \xB7 first token ${fmtMs(r.summary.avgTtftMs)}</td>`).join("")}</tr>`;
+    const sum = `<tr class="is-changed"><td><strong>Summary</strong></td>${sel.map((r) => `<td><strong>${r.summary.passed}/${r.summary.total}</strong> \xB7 ${r.summary.avgTokPerSec ?? "\u2014"} tok/s \xB7 first token ${fmtMs(r.summary.avgTtftMs)}${r.summary.tokPerJ != null ? ` \xB7 ${r.summary.tokPerJ} tok/J \xB7 ${fmtJ(r.summary.avgJPerAnswer)}/answer` : ""}</td>`).join("")}</tr>`;
     $("cmpTable").innerHTML = `${head}<tbody>${rows.join("")}${sum}</tbody>`;
     $("compare").classList.remove("hidden");
     $("compare").scrollIntoView({ behavior: "smooth", block: "start" });
   }
   function exportCsv() {
-    const rows = [["run_id", "started", "model", "variant", "settings", "test", "category", "pass", "ttft_ms", "tok_per_s", "completion_tokens", "detail"]];
+    const rows = [["run_id", "started", "model", "variant", "settings", "test", "category", "pass", "ttft_ms", "tok_per_s", "completion_tokens", "gpu_avg_w", "energy_j", "tok_per_j", "detail"]];
     for (const r of runs) for (const t of r.results) {
-      rows.push([r.id, r.startedAt, r.model, r.label || "", cfgText(r.loadConfig), t.name, t.category, t.pass ? "PASS" : "FAIL", t.ttftMs ?? "", t.tokPerSec ?? "", t.completionTokens ?? "", t.detail || ""]);
+      rows.push([r.id, r.startedAt, r.model, r.label || "", cfgText(r.loadConfig), t.name, t.category, t.pass ? "PASS" : "FAIL", t.ttftMs ?? "", t.tokPerSec ?? "", t.completionTokens ?? "", t.avgW ?? "", t.energyJ ?? "", t.tokPerJ ?? "", t.detail || ""]);
     }
     const csv = rows.map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\r\n");
     const a = document.createElement("a");

@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const lm = require('./lmstudio');
+const systemMonitor = require('./systemMonitor');
 
 const DATA_DIR = process.env.QA_DATA_DIR || path.join(__dirname, 'data');
 const RESULTS_FILE = path.join(DATA_DIR, 'qa-results.json');
@@ -187,14 +188,20 @@ async function runSuite({ model, instanceId, label, loadConfig, testIds, onProgr
         onProgress && onProgress(`${label ? `[${label}] ` : ''}${t.name}…`);
         let res;
         try {
-            const r = await lm.chat({ model: instanceId, messages: t.build ? t.build() : t.messages, tools: t.tools, max_tokens: t.slow ? 512 : 1024 });
+            // Measure GPU power while the request runs (nvidia-smi, ~1 s resolution).
+            const m = await systemMonitor.measurePower(() => lm.chat({ model: instanceId, messages: t.build ? t.build() : t.messages, tools: t.tools, max_tokens: t.slow ? 512 : 1024 }));
+            const r = m.result;
             const verdict = t.check(r);
+            const energyJ = m.avgW != null ? Math.round(m.avgW * (r.durationMs / 1000) * 10) / 10 : null;
             res = {
                 id: t.id, name: t.name, category: t.category, pass: !!verdict.pass, detail: verdict.detail,
                 ttftMs: r.ttftMs, durationMs: r.durationMs, promptTokens: r.promptTokens, completionTokens: r.completionTokens,
                 tokPerSec: r.tokPerSec, finish: r.finish,
                 output: (answerOf(r) || (r.toolCalls[0] ? `[tool] ${r.toolCalls[0].name}(${r.toolCalls[0].arguments})` : '')).slice(0, 400),
                 reasoningChars: r.reasoning.length,
+                avgW: m.avgW, maxW: m.maxW, energyJ,
+                // Output tokens per joule of GPU energy (higher = more efficient).
+                tokPerJ: energyJ && r.completionTokens ? Math.round((r.completionTokens / energyJ) * 100) / 100 : null,
             };
         } catch (err) {
             res = { id: t.id, name: t.name, category: t.category, pass: false, error: err.message, detail: `Error: ${err.message}` };
@@ -210,7 +217,17 @@ async function runSuite({ model, instanceId, label, loadConfig, testIds, onProgr
 function summarize(results) {
     const ok = results.filter((r) => !r.error);
     const avg = (k) => { const v = ok.map((r) => r[k]).filter((x) => typeof x === 'number'); return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null; };
-    return { passed: results.filter((r) => r.pass).length, total: results.length, errors: results.length - ok.length, avgTokPerSec: avg('tokPerSec'), avgTtftMs: avg('ttftMs') };
+    const energy = ok.map((r) => r.energyJ).filter((x) => typeof x === 'number');
+    const toks = ok.filter((r) => typeof r.energyJ === 'number').reduce((a, r) => a + (r.completionTokens || 0), 0);
+    const totalJ = energy.reduce((a, b) => a + b, 0);
+    return {
+        passed: results.filter((r) => r.pass).length, total: results.length, errors: results.length - ok.length,
+        avgTokPerSec: avg('tokPerSec'), avgTtftMs: avg('ttftMs'),
+        avgW: avg('avgW'),
+        energyJ: energy.length ? Math.round(totalJ) : null,
+        avgJPerAnswer: energy.length ? Math.round(totalJ / energy.length) : null,
+        tokPerJ: totalJ > 0 && toks ? Math.round((toks / totalJ) * 100) / 100 : null,
+    };
 }
 
 function jobState() { return job ? { ...job, cancel: undefined } : null; }

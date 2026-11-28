@@ -186,6 +186,52 @@ app.post('/api/lms/load', localOnly, asyncRoute(async (req, res) => {
     res.json({ previous, result, now: after ? after.loaded_instances : [] });
 }));
 
+// Downloads (LM Studio REST). Accepts a catalog id like "openai/gpt-oss-20b"
+// or a https://huggingface.co/<org>/<repo> link, plus an optional quantization.
+const CATALOG_ID_RE = /^[A-Za-z0-9][\w.-]*\/[\w.-]+$/;
+const HF_RE = /^https:\/\/huggingface\.co\/[\w.-]+\/[\w.-]+\/?$/;
+app.post('/api/lms/download', localOnly, asyncRoute(async (req, res) => {
+    const model = typeof req.body.model === 'string' ? req.body.model.trim() : '';
+    const quantization = typeof req.body.quantization === 'string' && req.body.quantization ? req.body.quantization.trim() : undefined;
+    if (!CATALOG_ID_RE.test(model) && !HF_RE.test(model)) return res.status(400).json({ error: 'model must be a catalog id (publisher/name) or a https://huggingface.co/<org>/<repo> link' });
+    if (quantization && !/^[A-Za-z0-9_]{2,16}$/.test(quantization)) return res.status(400).json({ error: 'Invalid quantization' });
+    if (quantization && !HF_RE.test(model)) return res.status(400).json({ error: 'quantization is only supported with Hugging Face links' });
+    logger.info(`Download requested: ${model}${quantization ? ` (${quantization})` : ''}`);
+    res.json(await lm.download({ model, quantization }));
+}));
+app.get('/api/lms/download/:id', localOnly, asyncRoute(async (req, res) => {
+    if (!/^[\w-]{1,80}$/.test(req.params.id)) return res.status(400).json({ error: 'Invalid job id' });
+    res.json(await lm.downloadStatus(req.params.id));
+}));
+
+// First-run checklist: everything the server can detect on its own.
+app.get('/api/setup-status', asyncRoute(async (req, res) => {
+    const os = require('os');
+    const root = getLogRoot();
+    const usingSample = /sample log/i.test(root);
+    const dates = usingSample ? [] : listDates();
+    const st = await lm.status();
+    const llms = st.models.filter((m) => m.type === 'llm' || !m.type);
+    const loaded = llms.flatMap((m) => (m.loaded_instances || []).map((i) => ({ key: m.key, config: i.config || {} })));
+    const embeddings = st.models.filter((m) => m.type === 'embedding');
+
+    let rag = null;
+    try { rag = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.bionic-rag', 'status.json'), 'utf8')); } catch { /* not started yet */ }
+    let mcpMentions = false;
+    try { mcpMentions = /bionic-rag/i.test(fs.readFileSync(path.join(os.homedir(), '.lmstudio', 'mcp.json'), 'utf8')); } catch { /* no mcp.json */ }
+
+    const runs = qa.readResults();
+    const last = runs[runs.length - 1] || null;
+    res.json({
+        logs: { found: !usingSample, root, days: dates.length },
+        lms: { reachable: st.reachable, url: st.url, error: st.error || null, cli: st.cli },
+        models: { available: llms.length, loaded },
+        embedding: { available: embeddings.map((m) => m.key), loaded: embeddings.some((m) => (m.loaded_instances || []).length) },
+        rag: { heartbeat: rag, inMcpJson: mcpMentions },
+        qa: { runs: runs.length, last: last ? { model: last.model, startedAt: last.startedAt, summary: last.summary } : null },
+    });
+}));
+
 app.get('/api/qa/tests', (req, res) => res.json({ tests: qa.listTests() }));
 app.get('/api/qa/results', (req, res) => res.json({ runs: qa.readResults() }));
 app.get('/api/qa/job', (req, res) => res.json({ job: qa.jobState() }));

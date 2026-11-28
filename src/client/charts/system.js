@@ -95,6 +95,7 @@ function render(snap) {
         const bits = [gpu.name, `${gb(gpu.memUsedMb).toFixed(1)}/${gb(gpu.memTotalMb).toFixed(1)} GB`];
         if (gpu.utilPct !== null) bits.push(`${gpu.utilPct}% util`);
         if (gpu.tempC !== null) bits.push(`${gpu.tempC}°C`);
+        if (gpu.powerW != null) bits.push(`${Math.round(gpu.powerW)} W`);
         setText('sysGpuSub', bits.join(' · '));
         const sub = el('sysGpuSub'); if (sub) sub.title = bits.join(' · ');
     } else {
