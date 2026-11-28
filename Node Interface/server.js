@@ -86,6 +86,25 @@ app.get('/api/performance-data', async (req, res, next) => {
     }
 });
 
+// Read-only access to a fixed list of repo docs for the home hub.
+// Only these exact files can be served — no user-controlled paths.
+const REPO_ROOT = path.join(__dirname, '..');
+const DOCS = {
+    'README.md': 'README.md',
+    'BIONIC_CONTEXT_AND_RAG_GUIDE.md': 'docs/BIONIC_CONTEXT_AND_RAG_GUIDE.md',
+    'BIONIC_SYSTEM_PROMPT_COMPACT.md': 'BIONIC_SYSTEM_PROMPT_COMPACT.md',
+    'BIONIC_LOCAL_MODEL_SYSTEM_PROMPT.md': 'BIONIC_LOCAL_MODEL_SYSTEM_PROMPT.md',
+    'tools/bionic-rag/mcp.example.json': 'tools/bionic-rag/mcp.example.json',
+};
+app.get('/docs/*', (req, res) => {
+    const rel = DOCS[req.params[0]];
+    if (!rel) return res.status(404).json({ error: 'Not found' });
+    const file = path.join(REPO_ROOT, rel);
+    if (!fs.existsSync(file)) return res.status(404).json({ error: 'Not found' });
+    res.setHeader('Content-Type', `${rel.endsWith('.json') ? 'application/json' : 'text/plain'}; charset=utf-8`);
+    fs.createReadStream(file).pipe(res);
+});
+
 // Host resource usage (CPU, RAM, LM Studio/Bionic processes, NVIDIA GPU)
 app.get('/api/system', async (req, res, next) => {
     try {

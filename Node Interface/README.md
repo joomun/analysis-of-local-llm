@@ -43,7 +43,9 @@ Node Interface/
 ├── systemMonitor.js    # CPU / RAM / LLM process / GPU sampler (Node built-ins only)
 ├── package.json        # Node.js dependencies
 ├── public/
-│   ├── index.html      # Dashboard markup (terminal window layout)
+│   ├── index.html      # Home hub: health cards, learn topics, model calculator, repo explorer
+│   ├── dashboard.html  # Live dashboard (charts, tables)
+│   ├── assets/         # Bundles built from ../src/client (npm run build)
 │   ├── style.css       # Design tokens + light/dark themes
 │   └── script.js       # Date filter, Chart.js, table, live feed, theme + auto-refresh
 └── README.md           # This file

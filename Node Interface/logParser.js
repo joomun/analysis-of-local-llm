@@ -291,7 +291,8 @@ function parseTextToData(text) {
         // --- health events -------------------------------------------------
         if (line.includes('[ERROR]')) {
             const e = line.match(ERROR_RE);
-            pushEvent('error', e && e[1] ? e[1] : currentModel, e ? e[2] : line);
+            // Attribute to the loaded model file (the [ERROR][tag] is a short alias).
+            pushEvent('error', currentModel, e ? (e[1] ? `[${e[1]}] ${e[2]}` : e[2]) : line);
             continue;
         }
         const w = line.match(WARN_RE);
@@ -396,6 +397,11 @@ function aggregate(data, fileCount) {
         if (!byModelSessions.has(s.model)) byModelSessions.set(s.model, []);
         byModelSessions.get(s.model).push(s);
     }
+    const byModelEvents = new Map();
+    for (const e of events) {
+        if (!byModelEvents.has(e.model)) byModelEvents.set(e.model, []);
+        byModelEvents.get(e.model).push(e);
+    }
 
     const models = [];
     for (const [name, modelTasks] of byModelTasks) {
@@ -410,6 +416,10 @@ function aggregate(data, fileCount) {
 
         const ctx = summarizeContext(modelTasks);
         const ctxLimits = modelSessions.map((s) => s.ctx).filter(Boolean);
+        const modelEvents = byModelEvents.get(name) || [];
+        const taskTs = modelTasks.map((t) => t.ts).filter(Boolean).sort();
+        const sessTs = modelSessions.map((s) => s.startTs).filter(Boolean).sort();
+        const lastSession = modelSessions.filter((s) => s.startTs).sort((a, b) => String(a.startTs).localeCompare(String(b.startTs))).pop();
 
         models.push({
             name,
@@ -426,6 +436,14 @@ function aggregate(data, fileCount) {
             truncated: modelTasks.filter((t) => t.truncated).length,
             vision: modelSessions.some((s) => s.vision),
             sessions: modelSessions.length,
+            warnings: modelEvents.filter((e) => e.level === 'warn').length,
+            errors: modelEvents.filter((e) => e.level === 'error').length,
+            firstUsed: taskTs[0] || sessTs[0] || null,
+            lastUsed: [taskTs[taskTs.length - 1], sessTs[sessTs.length - 1]].filter(Boolean).sort().pop() || null,
+            lastCtx: lastSession ? lastSession.ctx : null,
+            lastSlots: lastSession ? lastSession.slots : null,
+            lastThreads: lastSession ? lastSession.threads : null,
+            avgPromptTokens: modelTasks.length ? Math.round(modelTasks.reduce((a, t) => a + t.promptTokens, 0) / modelTasks.length) : null,
             avgLoadSeconds: round(mean(loadVals), 1),
             draft: draftGenerated > 0
                 ? {

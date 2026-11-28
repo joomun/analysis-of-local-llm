@@ -7,6 +7,7 @@ Tools and a local web dashboard for analyzing the performance logs produced by *
 | Component | Location | Purpose |
 | --- | --- | --- |
 | Log parser (CLI) | `Bilonic-Log-Report.bat` → `GenerateReport.ps1` | Parse LM Studio logs into a text report |
+| Home hub | `http://localhost:3000/` | Health summary cards, "learn local LLMs" topics (quantization, MoE, context/KV cache…), model memory & speed calculator, repo explorer |
 | Web dashboard | [`Node Interface/`](Node Interface/) | Self-contained visual monitoring (Express + Chart.js): date filter + live tokens/sec feed |
 | Bionic RAG (MCP) | [`tools/bionic-rag/`](tools/bionic-rag/) | Vector search over a project so Bionic's local model only reads relevant chunks — see [the guide](docs/BIONIC_CONTEXT_AND_RAG_GUIDE.md) |
 | Sample logs | `sample log/` | Fallback logs used when LM Studio logs are missing |

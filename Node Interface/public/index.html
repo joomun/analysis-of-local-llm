@@ -2,64 +2,365 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>LLM Monitor Home</title>
-    <link rel="stylesheet" href="style.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#070a11">
+    <title>Local LLM Hub — Bionic performance, learning &amp; calculator</title>
     <!-- Set theme before first paint to avoid a flash -->
     <script>
-        (function(){
-            try{
-                const saved = localStorage.getItem('dashboard-theme');
-                const theme = (saved==='light'||saved==='dark')?saved:
-                    ((window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark');
-                document.documentElement.setAttribute('data-theme',theme);
-            }catch(e){
-                document.documentElement.setAttribute('data-theme','dark');
-            }
+        (function () {
+            try {
+                var saved = localStorage.getItem('dashboard-theme');
+                var theme = (saved === 'light' || saved === 'dark') ? saved
+                    : (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+                document.documentElement.setAttribute('data-theme', theme);
+            } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }
         })();
     </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="shell">
-  <section class="terminal" aria-label="LLM performance monitor">
+<main class="shell">
+  <section class="terminal" aria-label="Local LLM hub">
     <header class="terminal-bar">
-      <div class="dots"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span></div>
-      <div class="terminal-title"><span class="path">joomun@portfolio:~$</span> <span class="cmd">llm-monitor</span></div>
-      <div class="terminal-status" id="connStatus" role="status"><span class="status-dot"></span><span id="statusText">connecting</span></div>
+      <div class="dots" aria-hidden="true"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span></div>
+      <div class="terminal-title"><span class="path">joomun@portfolio:~$</span> <span class="cmd">llm-hub</span></div>
+      <div class="terminal-status" id="connStatus" role="status"><span class="status-dot" aria-hidden="true"></span><span id="statusText">connecting</span></div>
     </header>
 
     <div class="terminal-body">
-      <!-- Welcome panel -->
-      <div class="panel" style="margin-bottom:20px;">
-        <h1>Welcome to LLM Monitor</h1>
-        <p>View the full dashboard for detailed metrics.</p>
-        <a href="/dashboard.html" class="btn btn-primary">Open Dashboard</a>
+      <div class="prompt-line" aria-hidden="true">
+        <span class="prompt-user">visitor@hub</span><span class="prompt-sep">:~$</span>
+        <span class="prompt-cmd">cat welcome.md</span><span class="cursor"></span>
       </div>
 
-      <!-- Hero section -->
+      <!-- HERO -->
       <div class="hero">
-        <h2>Local LLM Performance Monitoring</h2>
-        <p>A lightweight interface to view real‑time token throughput from your LM Studio logs.</p>
+        <h1>Local LLM Hub</h1>
+        <p class="subtitle">Monitor the models you run in <strong>LM Studio Bionic</strong>, learn what quantization, context and KV cache mean, and work out which model fits your machine.</p>
       </div>
+
+      <nav class="hub-nav" aria-label="Sections">
+        <a class="btn btn-primary" href="/dashboard.html">Open live dashboard →</a>
+        <a class="btn" href="/models.html">Model cards</a>
+        <a class="btn" href="#health">Health</a>
+        <a class="btn" href="#learn">Learn</a>
+        <a class="btn" href="#calculator">Calculator</a>
+        <a class="btn" href="#explore">Explore the repo</a>
+        <button id="themeToggle" class="btn" type="button">
+          <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <span id="themeLabel">Theme</span>
+        </button>
+      </nav>
+
+      <!-- HEALTH -->
+      <section id="health" class="panel" aria-labelledby="healthTitle">
+        <div class="panel-head">
+          <h2 id="healthTitle">Health at a glance</h2>
+          <span class="panel-hint" id="healthUpdated">loading…</span>
+        </div>
+
+        <div class="health-banner" id="healthBanner" data-level="info">
+          <span class="health-banner-dot" aria-hidden="true"></span>
+          <div>
+            <div class="health-banner-title" id="healthTitleText">Checking your setup…</div>
+            <div class="health-banner-sub" id="healthSubText">Reading LM Studio logs and system usage.</div>
+          </div>
+        </div>
+
+        <div class="hcard-grid">
+          <a class="hcard" href="/dashboard.html" data-key="model">
+            <div class="hcard-label">Active model</div>
+            <div class="hcard-value hcard-value--mono" id="hModel">—</div>
+            <div class="hcard-sub" id="hModelSub">—</div>
+          </a>
+          <a class="hcard" href="/dashboard.html" data-key="speed">
+            <div class="hcard-label">Generation speed</div>
+            <div class="hcard-value"><span id="hGen">–</span><span class="stat-unit">tok/s avg</span></div>
+            <div class="hcard-sub" id="hGenSub">—</div>
+          </a>
+          <a class="hcard" href="/dashboard.html#contextTitle" data-key="context">
+            <div class="hcard-label">Context window</div>
+            <div class="hcard-value" id="hCtx">–</div>
+            <div class="hcard-sub" id="hCtxSub">—</div>
+          </a>
+          <a class="hcard" href="/dashboard.html#systemTitle" data-key="cpu">
+            <div class="hcard-label">CPU</div>
+            <div class="hcard-value"><span id="hCpu">–</span><span class="stat-unit">%</span></div>
+            <div class="meter"><span class="meter-fill" id="hCpuBar"></span></div>
+          </a>
+          <a class="hcard" href="/dashboard.html#systemTitle" data-key="ram">
+            <div class="hcard-label">RAM</div>
+            <div class="hcard-value"><span id="hRam">–</span><span class="stat-unit">%</span></div>
+            <div class="meter"><span class="meter-fill meter-fill--alt" id="hRamBar"></span></div>
+            <div class="hcard-sub" id="hRamSub">—</div>
+          </a>
+          <a class="hcard" href="/dashboard.html#systemTitle" data-key="vram">
+            <div class="hcard-label">GPU VRAM</div>
+            <div class="hcard-value"><span id="hVram">–</span><span class="stat-unit">%</span></div>
+            <div class="meter"><span class="meter-fill meter-fill--alt2" id="hVramBar"></span></div>
+            <div class="hcard-sub" id="hVramSub">—</div>
+          </a>
+          <a class="hcard" href="/dashboard.html#contextTitle" data-key="cache">
+            <div class="hcard-label">Prompt cache</div>
+            <div class="hcard-value" id="hCache">–</div>
+            <div class="hcard-sub">of each prompt reused</div>
+          </a>
+          <a class="hcard" href="/dashboard.html" data-key="health">
+            <div class="hcard-label">Warnings · Errors</div>
+            <div class="hcard-value"><span id="hWarn" class="txt-warn">–</span><span class="stat-unit">·</span><span id="hErr" class="txt-crit">–</span></div>
+            <div class="hcard-sub" id="hErrSub">—</div>
+          </a>
+        </div>
+
+        <h3 class="sub-head">Your models <a class="panel-hint link" href="/models.html">see model cards with recommendations →</a></h3>
+        <div class="table-scroll">
+          <table>
+            <thead><tr>
+              <th scope="col">Model</th><th scope="col">Quant</th><th scope="col" class="num">Size</th>
+              <th scope="col" class="num">Gen tok/s</th><th scope="col" class="num">Ctx peak</th><th scope="col" class="num">Requests</th><th scope="col"></th>
+            </tr></thead>
+            <tbody id="hModels"><tr><td colspan="7">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- LEARN -->
+      <section id="learn" class="panel" aria-labelledby="learnTitle">
+        <div class="panel-head">
+          <h2 id="learnTitle">Learn: local LLMs in plain words</h2>
+          <span class="panel-hint">click a topic</span>
+        </div>
+
+        <div class="learn-grid">
+          <details class="learn" open>
+            <summary><span class="learn-num">01</span> What is a local LLM?</summary>
+            <p>A large language model that runs <strong>on your own computer</strong> instead of in the cloud. Your prompts and files never leave the machine, it works offline and there is no per-token bill. The price is hardware: the model has to fit in your GPU memory (VRAM) and/or RAM, and its speed depends on how fast that memory is.</p>
+            <p>A model file is a big table of numbers (the <em>weights</em>). "27B" means 27 billion weights.</p>
+          </details>
+
+          <details class="learn">
+            <summary><span class="learn-num">02</span> LM Studio vs Bionic</summary>
+            <p><strong>LM Studio</strong> downloads models and runs them (the engine is <code>llama.cpp</code> on Windows/Linux, MLX on Apple). It exposes an OpenAI-compatible server on <code>localhost:1234</code>.</p>
+            <p><strong>Bionic</strong> is LM Studio's <em>agent</em> app: it gives the model tools (read/edit files, run commands, MCP servers) so it can work on projects. It uses the same model library and runtime. Every request it makes is written to <code>~/.lmstudio/apps/bionic/server-logs</code> — that's what this dashboard reads.</p>
+          </details>
+
+          <details class="learn">
+            <summary><span class="learn-num">03</span> Quantization — why Q4_K_M?</summary>
+            <p>Weights are trained in 16-bit. <strong>Quantization</strong> stores each weight with fewer bits so the file is smaller and faster to read, at some quality cost. The name tells you how many bits:</p>
+            <div class="table-scroll">
+              <table class="quant-table">
+                <thead><tr><th>Quant</th><th class="num">≈ bits / weight</th><th class="num">27B model</th><th>Quality</th></tr></thead>
+                <tbody id="quantTable"></tbody>
+              </table>
+            </div>
+            <ul class="learn-list">
+              <li><code>Q</code> = quantized, the digit = bits. <code>K</code> = smarter "k-quant" blocks. <code>_S / _M / _L</code> = small / medium / large mix (more important layers get more bits).</li>
+              <li><code>IQ</code> = importance-matrix quants: better quality at very low bits, a bit slower on CPU.</li>
+              <li><code>MXFP4</code> = a 4-bit floating-point format (gpt-oss ships natively in it). <code>Q1_0</code>/<code>TQ1_0</code> only work well for models <em>trained</em> that way (e.g. Bonsai).</li>
+              <li><strong>Rule of thumb:</strong> a bigger model at Q4 usually beats a smaller model at Q8. Below Q3, small models degrade fast.</li>
+            </ul>
+          </details>
+
+          <details class="learn">
+            <summary><span class="learn-num">04</span> Dense vs MoE ("30B-A3B")</summary>
+            <p>A <strong>dense</strong> model uses all its weights for every token. A <strong>Mixture-of-Experts</strong> (MoE) model has many "experts" and only activates a few per token: <code>30B-A3B</code> = 30B weights stored, ~3B used per token.</p>
+            <p>So MoE needs memory for all 30B but generates almost as fast as a 3B model — great when you have lots of RAM but a mid-size GPU. gpt-oss-20b and Qwen3-Coder-30B-A3B are MoE.</p>
+          </details>
+
+          <details class="learn">
+            <summary><span class="learn-num">05</span> Context window &amp; KV cache</summary>
+            <p>The <strong>context window</strong> (n_ctx) is how many tokens the model can see at once: system prompt + tool definitions + the whole conversation + its answer. One token ≈ ¾ of an English word.</p>
+            <p>For every token in context the model keeps a <strong>KV cache</strong> entry in memory. It's allocated when the model loads, so a 128k context can cost several GB even if you never use it. Quantizing the KV cache to Q8_0 roughly halves that.</p>
+            <p>Agents like Bionic resend the whole conversation every turn — that's why context fills up. Use the <code>bionic-rag</code> search tool and fresh chats per task.</p>
+          </details>
+
+          <details class="learn">
+            <summary><span class="learn-num">06</span> Prompt speed vs generation speed</summary>
+            <p><strong>Prompt processing</strong> (pre-fill) reads your input — it's parallel and fast (hundreds or thousands of tok/s). <strong>Generation</strong> writes the answer one token at a time and is limited by <em>memory bandwidth</em>: each token reads all active weights once.</p>
+            <p>That's why the dashboard shows both. If generation suddenly drops, part of the model probably spilled from VRAM into system RAM (much slower memory).</p>
+          </details>
+
+          <details class="learn">
+            <summary><span class="learn-num">07</span> Prompt cache &amp; speculative decoding</summary>
+            <p><strong>Prompt cache:</strong> if a new request starts with the same text as the last one (same system prompt, same history), llama.cpp reuses the cached part and only processes what's new. Keep the start of your prompt stable.</p>
+            <p><strong>Speculative decoding:</strong> a small/fast "draft" predicts several tokens and the big model verifies them in one pass. "Draft acceptance" in the dashboard is how often the guesses were right — higher means more speed-up.</p>
+          </details>
+
+          <details class="learn">
+            <summary><span class="learn-num">08</span> Vision models (mmproj)</summary>
+            <p>Models marked <span class="badge badge-vision">vision</span> loaded an extra <code>mmproj</code> file that turns images into tokens. It costs ~0.5–1 GB extra and images use many context tokens each (often 1,000+).</p>
+          </details>
+
+          <details class="learn">
+            <summary><span class="learn-num">09</span> Choosing settings for your PC</summary>
+            <ul class="learn-list">
+              <li>Aim to fit <strong>weights + KV cache in VRAM</strong>. Use the calculator below.</li>
+              <li>Don't set 128k context "just in case" — 16k–32k is plenty for agent work with search tools.</li>
+              <li>Turn on <strong>Flash Attention</strong> and set <strong>K/V cache to Q8_0</strong> in the model's load settings.</li>
+              <li>CPU threads = physical cores − 1 or 2. One parallel slot for single-user agent work.</li>
+              <li>Keep RAM below ~85%: past that Windows starts paging and speed collapses.</li>
+            </ul>
+          </details>
+        </div>
+      </section>
+
+      <!-- CALCULATOR -->
+      <section id="calculator" class="panel" aria-labelledby="calcTitle">
+        <div class="panel-head">
+          <h2 id="calcTitle">Model calculator — will it fit, how fast?</h2>
+          <span class="panel-hint">estimates · edit any field</span>
+        </div>
+
+        <form class="calc" id="calcForm" onsubmit="return false">
+          <div class="calc-inputs">
+            <fieldset>
+              <legend>Model</legend>
+              <label>Start from
+                <select id="cPreset"></select>
+              </label>
+              <div class="calc-row">
+                <label>Total params (B)<input id="cParams" type="number" min="0.1" step="0.1" value="30.5"></label>
+                <label>Active params (B) <span class="hint" title="Same as total for dense models; smaller for MoE">ⓘ</span><input id="cActive" type="number" min="0.1" step="0.1" value="3.3"></label>
+              </div>
+              <label>Quantization
+                <select id="cQuant"></select>
+              </label>
+              <div class="calc-row calc-row--3">
+                <label>Layers<input id="cLayers" type="number" min="1" step="1" value="48"></label>
+                <label>KV heads<input id="cKvHeads" type="number" min="1" step="1" value="4"></label>
+                <label>Head dim<input id="cHeadDim" type="number" min="16" step="16" value="128"></label>
+              </div>
+              <label class="check"><input id="cVision" type="checkbox"> Vision (mmproj) loaded</label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Context</legend>
+              <label>Context length: <strong id="cCtxLabel">32,768</strong> tokens
+                <input id="cCtx" type="range" min="11" max="17" step="1" value="15" aria-describedby="cCtxLabel">
+              </label>
+              <label>KV cache type
+                <select id="cKv"></select>
+              </label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Your machine <span class="hint" id="cAuto"></span></legend>
+              <label>GPU
+                <select id="cGpu"></select>
+              </label>
+              <div class="calc-row">
+                <label>VRAM (GB)<input id="cVram" type="number" min="0" step="1" value="16"></label>
+                <label>System RAM (GB)<input id="cRam" type="number" min="0" step="1" value="32"></label>
+              </div>
+              <label>RAM type
+                <select id="cRamType"></select>
+              </label>
+            </fieldset>
+          </div>
+
+          <div class="calc-out" aria-live="polite">
+            <div class="calc-verdict" id="cVerdict" data-level="good">—</div>
+
+            <div class="calc-bar" aria-hidden="true">
+              <span class="seg seg-w" id="segW"></span><span class="seg seg-kv" id="segKv"></span><span class="seg seg-o" id="segO"></span>
+              <span class="vram-mark" id="vramMark"><span>VRAM</span></span>
+            </div>
+            <div class="calc-legend"><span><i class="sw sw-w"></i>Weights</span><span><i class="sw sw-kv"></i>KV cache</span><span><i class="sw sw-o"></i>Overhead</span></div>
+
+            <div class="calc-stats">
+              <div><div class="stat-label">Weights</div><div class="calc-num" id="oW">–</div></div>
+              <div><div class="stat-label">KV cache</div><div class="calc-num" id="oKv">–</div></div>
+              <div><div class="stat-label">Total needed</div><div class="calc-num" id="oTotal">–</div></div>
+              <div><div class="stat-label">On GPU</div><div class="calc-num" id="oGpu">–</div></div>
+              <div><div class="stat-label">Est. generation</div><div class="calc-num" id="oTps">–</div></div>
+              <div><div class="stat-label">Measured (your logs)</div><div class="calc-num" id="oMeasured">–</div></div>
+            </div>
+            <ul class="advice-list" id="cTips"></ul>
+            <p class="calc-note">Estimates use average bits per weight, the standard KV-cache formula (2 × layers × KV heads × head dim × context × bytes) and ~55% of memory bandwidth for speed. Real numbers vary ±20% — compare with the "measured" value from your own logs.</p>
+          </div>
+        </form>
+      </section>
+
+      <!-- EXPLORE -->
+      <section id="explore" class="panel" aria-labelledby="exploreTitle">
+        <div class="panel-head">
+          <h2 id="exploreTitle">Explore the repo</h2>
+          <a class="panel-hint link" href="https://github.com/joomun/analysis-of-local-llm" target="_blank" rel="noopener">github.com/joomun/analysis-of-local-llm ↗</a>
+        </div>
+
+        <div class="explore-grid">
+          <a class="ecard" href="/dashboard.html">
+            <div class="ecard-tag">live</div>
+            <h3>Performance dashboard</h3>
+            <p>Live tok/s, context fill, CPU/RAM/GPU, per-model breakdown, sessions, warnings.</p>
+            <code>Node Interface/public/dashboard.html</code>
+          </a>
+          <a class="ecard" href="/models.html">
+            <div class="ecard-tag">verdicts</div>
+            <h3>Model cards</h3>
+            <p>Every model you've run: measured stats, memory on this machine and a keep / tweak / drop recommendation.</p>
+            <code>Node Interface/public/models.html</code>
+          </a>
+          <a class="ecard" href="/docs/BIONIC_CONTEXT_AND_RAG_GUIDE.md" target="_blank">
+            <div class="ecard-tag">guide</div>
+            <h3>Context &amp; RAG guide</h3>
+            <p>Keep Bionic's context small with vector search, and tune LM Studio for big models.</p>
+            <code>docs/BIONIC_CONTEXT_AND_RAG_GUIDE.md</code>
+          </a>
+          <a class="ecard" href="/docs/tools/bionic-rag/mcp.example.json" target="_blank">
+            <div class="ecard-tag">tool</div>
+            <h3>bionic-rag MCP server</h3>
+            <p>Semantic code search for Bionic. Add as a Custom MCP: <code>node …\bionic-rag.js serve --root &lt;project&gt;</code></p>
+            <code>tools/bionic-rag/bionic-rag.js</code>
+          </a>
+          <a class="ecard" href="/docs/BIONIC_SYSTEM_PROMPT_COMPACT.md" target="_blank">
+            <div class="ecard-tag">prompt</div>
+            <h3>Compact system prompt</h3>
+            <p>~800-token Bionic policy with context-discipline rules for local models.</p>
+            <code>BIONIC_SYSTEM_PROMPT_COMPACT.md</code>
+          </a>
+          <a class="ecard" href="/docs/README.md" target="_blank">
+            <div class="ecard-tag">cli</div>
+            <h3>PowerShell report</h3>
+            <p>One-off text report of per-model tok/s: run <code>Bilonic-Log-Report.bat</code>.</p>
+            <code>GenerateReport.ps1</code>
+          </a>
+          <a class="ecard" href="/api/performance-data" target="_blank">
+            <div class="ecard-tag">api</div>
+            <h3>JSON API</h3>
+            <p><code>/api/performance-data</code>, <code>/api/system</code>, <code>/api/dates</code>, <code>/api/live</code> (SSE).</p>
+            <code>Node Interface/server.js</code>
+          </a>
+        </div>
+
+        <h3 class="sub-head">How it fits together</h3>
+        <pre class="flow" aria-label="Architecture diagram">LM Studio / Bionic ──writes──▶ ~/.lmstudio/apps/bionic/server-logs/*.log
+                                          │
+                     logParser.js ◀───────┘   (tok/s, context, cache, sessions, warnings)
+                     systemMonitor.js          (CPU, RAM, LLM processes, nvidia-smi)
+                                          │
+                     server.js  ──▶ /api/performance-data · /api/system · /api/live (SSE)
+                                          │
+                     index.html (this hub) · dashboard.html (live charts)</pre>
+
+        <h3 class="sub-head">Quick start</h3>
+        <pre class="flow">cd "Node Interface"
+npm install
+npm start            # → http://localhost:3000
+npm test             # run the test suite
+npm run build        # rebuild the front-end bundles from src/client</pre>
+      </section>
     </div>
 
     <footer class="terminal-foot">
-        <span>LLM Performance Monitor</span>
-        <span class="sep">·</span>
-        <span>parsing LM Studio logs in real time</span>
+      <span>Local LLM Hub</span><span class="sep">·</span><span>everything runs on your machine</span>
     </footer>
   </section>
-</div>
-
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-  const connStatusEl = document.getElementById('connStatus');
-  const statusTextEl = document.getElementById('statusText');
-
-  fetch('/api/health')
-    .then(r => r.json())
-    .then(d => { if (d.ok) { connStatusEl.classList.add('online'); statusTextEl.textContent='online'; } else { connStatusEl.classList.add('offline'); statusTextEl.textContent='offline'; } })
-    .catch(() => { connStatusEl.classList.add('offline'); statusTextEl.textContent='offline'; });
-});
-</script>
+</main>
+<script src="/assets/home.js"></script>
 </body>
 </html>
