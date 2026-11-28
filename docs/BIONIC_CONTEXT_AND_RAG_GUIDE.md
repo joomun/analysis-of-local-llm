@@ -47,9 +47,9 @@ So instead of `read_file src/App.js` (5,000 tokens), the model calls `search_cod
 
 ### Step 1 — load an embedding model
 
-In LM Studio / Bionic, download and load **`nomic-embed-text-v1.5`** (it often ships preinstalled as `text-embedding-nomic-embed-text-v1.5`). It's small (~80 MB) and runs fine next to your chat model. Make sure the local server is running (default `http://localhost:1234`).
+In LM Studio / Bionic, download and load **`nomic-embed-text-v1.5`** (it often ships preinstalled as `text-embedding-nomic-embed-text-v1.5`). It's small (~80 MB) and runs fine next to your chat model. Make sure the local server is running: Bionic → Settings → **Local Model API** → *Local API server* on. Bionic's default Base URL is `http://localhost:1235/v1` (LM Studio's is `:1234`); bionic-rag tries both automatically.
 
-If your embedding model has a different id, set `RAG_EMBED_MODEL` to it. `GET http://localhost:1234/v1/models` lists the ids.
+If your embedding model has a different id, set `RAG_EMBED_MODEL` to it. `GET http://localhost:1235/v1/models` lists the ids.
 
 ### Step 2 — build the index (optional, it also builds on first search)
 
@@ -78,7 +78,7 @@ Bionic supports MCP servers. Add a **local (stdio)** server in Bionic's MCP / in
         "C:\\path\\to\\your\\project"
       ],
       "env": {
-        "LMSTUDIO_URL": "http://localhost:1234/v1",
+        "LMSTUDIO_URL": "http://localhost:1235/v1",
         "RAG_EMBED_MODEL": "text-embedding-nomic-embed-text-v1.5",
         "RAG_MAX_TOKENS": "1500",
         "RAG_EXCLUDE": "public/assets/"

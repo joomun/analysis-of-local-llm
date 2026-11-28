@@ -1442,6 +1442,9 @@ details.learn code, .ecard code, .calc code, #hModels code {
 }
 
 td.num { white-space: nowrap; }
+.url-form { margin: 0 0 12px; display: grid; gap: 6px; }
+.url-row { display: flex; gap: 8px; align-items: center; }
+.url-row input { flex: 1; min-width: 0; }
 .page-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin: 10px 0 0; font-family: var(--font-terminal); font-size: 0.8rem; }
 .page-links a { color: var(--accent); text-decoration: none; }
 .page-links a:hover { text-decoration: underline; }

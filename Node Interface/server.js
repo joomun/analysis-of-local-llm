@@ -150,6 +150,12 @@ function loadConfigFrom(body) {
 }
 
 app.get('/api/lms/status', localOnly, asyncRoute(async (req, res) => res.json(await lm.status())));
+// Set / clear the LM Studio URL (e.g. Bionic's Local Model API on port 1235).
+app.post('/api/lms/config', localOnly, asyncRoute(async (req, res) => {
+    const url = req.body.url === null || req.body.url === '' ? null : String(req.body.url || '');
+    lm.setBaseUrl(url);
+    res.json(await lm.status());
+}));
 
 app.post('/api/lms/estimate', localOnly, asyncRoute(async (req, res) => {
     const m = await requireModel(req.body.model);

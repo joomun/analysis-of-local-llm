@@ -349,7 +349,7 @@
         done: s.lms.reachable,
         title: "Local Model API is on",
         ok: `Connected to ${s.lms.url}`,
-        todo: "In Bionic open Settings \u2192 Local Model API and turn the server on (port 1234).",
+        todo: "In Bionic open Settings \u2192 Local Model API and turn on Local API server (default http://localhost:1235). Set a different URL in the control panel.",
         href: "/control.html",
         cta: "Connection help"
       },

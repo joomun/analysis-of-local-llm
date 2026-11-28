@@ -181,7 +181,7 @@ This measures whole-GPU power, so close other GPU-heavy apps for clean numbers.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `LMSTUDIO_URL` | `http://localhost:1234` | Bionic's **Local Model API** server (turn it on in Bionic settings) |
+| `LMSTUDIO_URL` | auto: `:1234`, then `:1235` | Bionic's **Local Model API** Base URL (Bionic defaults to `http://localhost:1235/v1`). You can also set it in the control panel. |
 | `LM_API_TOKEN` | — | Bearer token if API auth is enabled |
 | `LMS_PATH` | `~/.lmstudio/bin/lms(.exe)` | Path to the `lms` CLI (memory estimates, parallel slots) |
 | `LLM_PROCESS_MATCH` | LM Studio / Bionic / llama names | Regex for processes shown under System resources |

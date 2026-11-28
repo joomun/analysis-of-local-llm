@@ -65,12 +65,21 @@
             <div class="health-banner-sub" id="lmsSub">Contacting the Local Model API.</div>
           </div>
         </div>
+        <form class="form url-form" id="urlForm" onsubmit="return false">
+          <label for="lmsUrl">Server URL <span class="hint" id="urlSource"></span></label>
+          <div class="url-row">
+            <input id="lmsUrl" type="text" placeholder="http://localhost:1235" autocomplete="off" spellcheck="false">
+            <button class="btn btn-xs btn-primary" type="button" id="urlSave">Save</button>
+            <button class="btn btn-xs" type="button" id="urlAuto">Auto-detect</button>
+          </div>
+          <p class="calc-note">Copy the Base URL from Bionic → Settings → Local Model API (e.g. <code>http://localhost:1235/v1</code> — the <code>/v1</code> is optional).</p>
+        </form>
         <details class="mc-machine" id="setupHelp">
           <summary>Not connected? How to enable it</summary>
           <ol class="learn-list">
-            <li>In Bionic open <strong>Settings → Local Model API</strong> and turn the server on (default port <code>1234</code>).</li>
+            <li>In Bionic open <strong>Settings → Local Model API</strong> and turn <strong>Local API server</strong> on. Bionic uses port <code>1235</code> by default, LM Studio <code>1234</code> — both are tried automatically, or paste the Base URL above.</li>
             <li>If you enabled API tokens there, start this dashboard with <code>set LM_API_TOKEN=&lt;token&gt;</code> (PowerShell: <code>$env:LM_API_TOKEN="…"</code>) before <code>npm start</code>.</li>
-            <li>Different port or another machine? Set <code>LMSTUDIO_URL=http://host:port</code>.</li>
+            <li>Or set it permanently with <code>LMSTUDIO_URL=http://localhost:1235</code> before <code>npm start</code> (overrides the saved URL).</li>
             <li>Memory estimates and parallel slots use the <code>lms</code> CLI (LM Studio → Developer → install <code>lms</code>, or set <code>LMS_PATH</code>).</li>
           </ol>
         </details>

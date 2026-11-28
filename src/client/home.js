@@ -191,7 +191,7 @@ async function loadSetup() {
           ok: `Reading ${s.logs.days} day${s.logs.days === 1 ? '' : 's'} of logs from ${s.logs.root}`,
           todo: 'Using the bundled sample logs. Run a chat in Bionic once so it writes logs to ~/.lmstudio/apps/bionic/server-logs.', href: '/dashboard.html', cta: 'Open dashboard' },
         { id: 'api', done: s.lms.reachable, title: 'Local Model API is on',
-          ok: `Connected to ${s.lms.url}`, todo: 'In Bionic open Settings → Local Model API and turn the server on (port 1234).', href: '/control.html', cta: 'Connection help' },
+          ok: `Connected to ${s.lms.url}`, todo: 'In Bionic open Settings → Local Model API and turn on Local API server (default http://localhost:1235). Set a different URL in the control panel.', href: '/control.html', cta: 'Connection help' },
         { id: 'loaded', done: loaded.length > 0, title: 'A chat model is loaded',
           ok: loaded.map((i) => i.key).join(', '), todo: 'Load a model in Bionic, or from the control panel.', href: '/control.html', cta: 'Control panel' },
         { id: 'tuned', done: tuned, title: 'Load settings tuned',

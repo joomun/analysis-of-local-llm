@@ -14,8 +14,13 @@
  *     lms load <key> --context-length N --parallel 1 -y   parallel slots
  *       (parallel and K/V cache type are not settable over REST)
  *
+ * Server URL, in order of priority:
+ *   1. LMSTUDIO_URL environment variable
+ *   2. URL saved from the control panel (data/settings.json)
+ *   3. auto-detect: the first of localhost:1234 (LM Studio) / localhost:1235
+ *      (Bionic's Local Model API default) that answers
  * Environment:
- *   LMSTUDIO_URL     default http://localhost:1234   (Bionic → Local Model API)
+ *   LMSTUDIO_URL     e.g. http://localhost:1235   (Bionic → Settings → Local Model API → Base URL)
  *   LM_API_TOKEN     bearer token, if API auth is enabled
  *   LMS_PATH         path to the lms CLI (default: ~/.lmstudio/bin/lms[.exe] or "lms")
  * ========================================================================= */
@@ -24,9 +29,57 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 
+const CANDIDATES = ['http://localhost:1234', 'http://localhost:1235'];
+const clean = (u) => String(u || '').trim().replace(/\/+$/, '').replace(/\/v1$/, '').replace(/\/+$/, '');
+const settingsFile = () => path.join(process.env.QA_DATA_DIR || path.join(__dirname, 'data'), 'settings.json');
+
+function readSettings() { try { return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch { return {}; } }
+function writeSettings(patch) {
+    const next = { ...readSettings(), ...patch };
+    fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
+    fs.writeFileSync(settingsFile(), JSON.stringify(next, null, 1));
+    return next;
+}
+
+let detected = null; // last auto-detected URL that answered
+
 // Read lazily so tests (and tools) can set the environment after require().
-const base = () => (process.env.LMSTUDIO_URL || 'http://localhost:1234').replace(/\/+$/, '').replace(/\/v1$/, '');
+function base() {
+    if (process.env.LMSTUDIO_URL) return clean(process.env.LMSTUDIO_URL);
+    const saved = readSettings().lmstudioUrl;
+    if (saved) return clean(saved);
+    return detected || CANDIDATES[0];
+}
+function urlSource() {
+    if (process.env.LMSTUDIO_URL) return 'env';
+    if (readSettings().lmstudioUrl) return 'saved';
+    return 'auto';
+}
 const token = () => process.env.LM_API_TOKEN || '';
+
+/** Probe the candidate ports (only when nothing is configured). */
+async function autodetect() {
+    if (urlSource() !== 'auto') return base();
+    for (const c of [detected, ...CANDIDATES].filter(Boolean)) {
+        try {
+            const ctrl = new AbortController();
+            const t = setTimeout(() => ctrl.abort(), 1500);
+            const r = await fetch(`${c}/api/v1/models`, { headers: headers(), signal: ctrl.signal });
+            clearTimeout(t);
+            if (r.status < 500) { detected = c; return c; } // 401 = server is there but needs a token
+        } catch { /* try next */ }
+    }
+    return base();
+}
+
+/** Save (or clear with null) the server URL chosen in the control panel. */
+function setBaseUrl(url) {
+    if (url === null || url === '') { writeSettings({ lmstudioUrl: null }); detected = null; return base(); }
+    const u = clean(url);
+    if (!/^https?:\/\/[\w.-]+(:\d{2,5})?$/.test(u)) throw Object.assign(new Error('URL must look like http://localhost:1235'), { status: 400 });
+    writeSettings({ lmstudioUrl: u });
+    return u;
+}
 
 function headers() {
     const h = { 'Content-Type': 'application/json' };
@@ -35,6 +88,7 @@ function headers() {
 }
 
 async function request(method, url, body, timeoutMs = 15000) {
+    if (!detected && urlSource() === 'auto') await autodetect();
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
@@ -57,7 +111,7 @@ async function request(method, url, body, timeoutMs = 15000) {
     } catch (err) {
         if (err.name === 'AbortError') throw Object.assign(new Error(`LM Studio did not answer within ${Math.round(timeoutMs / 1000)} s`), { status: 504 });
         if (err.status) throw err;
-        throw Object.assign(new Error(`Cannot reach LM Studio at ${base()} — turn on "Local Model API" in Bionic settings (${err.cause ? err.cause.code || err.message : err.message})`), { status: 502 });
+        throw Object.assign(new Error(`Cannot reach LM Studio at ${base()} — check Bionic → Settings → Local Model API is running and the URL/port matches (${err.cause ? err.cause.code || err.message : err.message})`), { status: 502 });
     } finally {
         clearTimeout(timer);
     }
@@ -69,11 +123,12 @@ async function listModels() {
 }
 
 async function status() {
+    await autodetect();
     try {
         const models = await listModels();
-        return { reachable: true, url: base(), auth: !!token(), models, cli: !!findLms() };
+        return { reachable: true, url: base(), source: urlSource(), auth: !!token(), models, cli: !!findLms() };
     } catch (err) {
-        return { reachable: false, url: base(), auth: !!token(), error: err.message, models: [], cli: !!findLms() };
+        return { reachable: false, url: base(), source: urlSource(), tried: urlSource() === 'auto' ? CANDIDATES : [base()], auth: !!token(), error: err.message, models: [], cli: !!findLms() };
     }
 }
 
@@ -238,4 +293,4 @@ async function chat({ model, messages, tools, max_tokens = 1024, temperature = 0
     };
 }
 
-module.exports = { base, status, listModels, loadModel, unloadInstance, unloadAllOf, estimate, loadWithCli, chat, findLms, download, downloadStatus };
+module.exports = { base, urlSource, setBaseUrl, autodetect, status, listModels, loadModel, unloadInstance, unloadAllOf, estimate, loadWithCli, chat, findLms, download, downloadStatus };

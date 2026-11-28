@@ -276,6 +276,10 @@
     } catch (e) {
       lms = { reachable: false, error: e.message, models: [] };
     }
+    const urlEl = $("lmsUrl");
+    if (urlEl && document.activeElement !== urlEl) urlEl.value = lms.url || "";
+    setText("urlSource", lms.source === "env" ? "(from LMSTUDIO_URL \u2014 edit the env var to change)" : lms.source === "saved" ? "(saved)" : "(auto-detected)");
+    if (urlEl) urlEl.disabled = lms.source === "env";
     const banner = $("lmsBanner");
     if (lms.reachable) {
       banner.dataset.level = "good";
@@ -288,7 +292,7 @@
     } else {
       banner.dataset.level = "crit";
       setText("lmsTitle", "LM Studio not reachable");
-      setText("lmsSub", lms.error || "Unknown error");
+      setText("lmsSub", `${lms.error || "Unknown error"}${lms.tried ? ` (tried ${lms.tried.join(", ")})` : ""}`);
       $("setupHelp").open = true;
       $("connStatus").className = "terminal-status offline";
       setText("statusText", "offline");
@@ -512,6 +516,24 @@
     applyTheme(document.documentElement.getAttribute("data-theme") || "dark");
     if (themeToggle) themeToggle.addEventListener("click", toggleTheme);
     $("refreshBtn").addEventListener("click", () => loadStatus(true));
+    $("urlSave").addEventListener("click", async () => {
+      try {
+        await postJson("/api/lms/config", { url: $("lmsUrl").value.trim() });
+        log(`Server URL set to ${$("lmsUrl").value.trim()}`, "ok");
+      } catch (e) {
+        log(e.message, "error");
+      }
+      loadStatus(true);
+    });
+    $("urlAuto").addEventListener("click", async () => {
+      try {
+        await postJson("/api/lms/config", { url: null });
+        log("Server URL: auto-detect (1234, 1235)", "ok");
+      } catch (e) {
+        log(e.message, "error");
+      }
+      loadStatus(true);
+    });
     $("tModel").addEventListener("change", onModelChange);
     $("tuneForm").addEventListener("input", renderDiff);
     $("tParUse").addEventListener("change", () => {

@@ -16,7 +16,7 @@
  *
  * Environment (all optional):
  *   RAG_ROOT          folder to index                (default: cwd)
- *   LMSTUDIO_URL      OpenAI-compatible base URL     (default: http://localhost:1234/v1)
+ *   LMSTUDIO_URL      OpenAI-compatible base URL     (default: try localhost:1235/v1 (Bionic), then :1234/v1 (LM Studio))
  *   RAG_EMBED_MODEL   embedding model id             (default: text-embedding-nomic-embed-text-v1.5)
  *   RAG_MAX_TOKENS    default token budget per search (default: 1500)
  *   RAG_CHUNK_LINES   lines per chunk                (default: 40, overlap 8)
@@ -36,7 +36,10 @@ function flag(name, def) {
 }
 
 const ROOT = path.resolve(flag('root', process.env.RAG_ROOT || process.cwd()));
-const BASE_URL = (process.env.LMSTUDIO_URL || 'http://localhost:1234/v1').replace(/\/$/, '');
+const clean = (u) => { const x = String(u).trim().replace(/\/+$/, ''); return /\/v1$/.test(x) ? x : `${x}/v1`; };
+// Bionic's Local Model API defaults to 1235, LM Studio to 1234; try both unless configured.
+const URL_CANDIDATES = process.env.LMSTUDIO_URL ? [clean(process.env.LMSTUDIO_URL)] : ['http://localhost:1235/v1', 'http://localhost:1234/v1'];
+let BASE_URL = URL_CANDIDATES[0];
 const EMBED_MODEL = process.env.RAG_EMBED_MODEL || 'text-embedding-nomic-embed-text-v1.5';
 const DEFAULT_BUDGET = Number(process.env.RAG_MAX_TOKENS || 1500);
 const CHUNK_LINES = Number(process.env.RAG_CHUNK_LINES || 40);
@@ -100,11 +103,19 @@ function chunkFile(rel, text) {
 
 // ---------------------------------------------------------------- embeddings
 async function embed(texts) {
-    const res = await fetch(`${BASE_URL}/embeddings`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: EMBED_MODEL, input: texts }),
-    });
+    let res, lastErr;
+    for (const url of [BASE_URL, ...URL_CANDIDATES.filter((u) => u !== BASE_URL)]) {
+        try {
+            res = await fetch(`${url}/embeddings`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...(process.env.LM_API_TOKEN ? { Authorization: `Bearer ${process.env.LM_API_TOKEN}` } : {}) },
+                body: JSON.stringify({ model: EMBED_MODEL, input: texts }),
+            });
+            BASE_URL = url; // remember the one that answered
+            break;
+        } catch (err) { lastErr = err; res = null; }
+    }
+    if (!res) throw lastErr || new Error('LM Studio not reachable');
     if (!res.ok) throw new Error(`embeddings HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const json = await res.json();
     return json.data.sort((a, b) => a.index - b.index).map((d) => normalize(Float32Array.from(d.embedding)));

@@ -161,7 +161,7 @@
 
           <details class="learn">
             <summary><span class="learn-num">02</span> LM Studio vs Bionic</summary>
-            <p><strong>LM Studio</strong> downloads models and runs them (the engine is <code>llama.cpp</code> on Windows/Linux, MLX on Apple). It exposes an OpenAI-compatible server on <code>localhost:1234</code>.</p>
+            <p><strong>LM Studio</strong> downloads models and runs them (the engine is <code>llama.cpp</code> on Windows/Linux, MLX on Apple). It exposes an OpenAI-compatible server (LM Studio: <code>localhost:1234</code>, Bionic's Local Model API: <code>localhost:1235</code>).</p>
             <p><strong>Bionic</strong> is LM Studio's <em>agent</em> app: it gives the model tools (read/edit files, run commands, MCP servers) so it can work on projects. It uses the same model library and runtime. Every request it makes is written to <code>~/.lmstudio/apps/bionic/server-logs</code> — that's what this dashboard reads.</p>
           </details>
 
