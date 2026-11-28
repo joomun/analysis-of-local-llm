@@ -1,5 +1,5 @@
 (() => {
-  // ../src/client/ui/theme.js
+  // src/client/ui/theme.js
   var iconMoon = null;
   var iconSun = null;
   var themeLabel = document.getElementById("themeLabel");
@@ -25,7 +25,7 @@
     applyTheme(next);
   }
 
-  // ../src/client/home/calc.js
+  // src/client/home/calc.js
   var QUANTS = [
     { id: "F16", bpw: 16, note: "Full half precision. Reference quality, huge." },
     { id: "BF16", bpw: 16, note: "Like F16, different number range." },
@@ -253,7 +253,7 @@
     return { info: { ...info, params, active, quant }, arch, archSource, ctx, est, estQ8, score, verdict, reasons, actions: [...new Set(actions)], efficiency, uncertain, lowData };
   }
 
-  // ../src/client/models.js
+  // src/client/models.js
   var $ = (id) => document.getElementById(id);
   var setText = (id, v) => {
     const e = $(id);
@@ -393,8 +393,9 @@
       ${a.actions.length ? `<div class="mc-actions"><div class="advice-title">Suggested</div><ul class="advice-list">${a.actions.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>` : ""}
 
       <footer class="mc-foot">
-        <a class="btn btn-xs" href="/#calc=${encodeURIComponent(m.name)}">Open in calculator</a>
-        <a class="btn btn-xs" href="/dashboard.html">Live dashboard</a>
+        <a class="btn btn-xs btn-primary" href="/control.html?model=${encodeURIComponent(m.name)}&rec=1">Apply recommended settings</a>
+        <a class="btn btn-xs" href="/#calc=${encodeURIComponent(m.name)}">Calculator</a>
+        <a class="btn btn-xs" href="/qa.html">Test it</a>
       </footer>
     </article>`;
   }

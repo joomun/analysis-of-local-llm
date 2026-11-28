@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#070a11">
+    <title>QA tests — Local LLM Hub</title>
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('dashboard-theme');
+                var theme = (saved === 'light' || saved === 'dark') ? saved
+                    : (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+                document.documentElement.setAttribute('data-theme', theme);
+            } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="shell">
+  <section class="terminal" aria-label="QA tests">
+    <header class="terminal-bar">
+      <div class="dots" aria-hidden="true"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span></div>
+      <div class="terminal-title"><span class="path">joomun@portfolio:~$</span> <span class="cmd">llm-qa</span></div>
+      <div class="terminal-status" id="connStatus" role="status"><span class="status-dot" aria-hidden="true"></span><span id="statusText">connecting</span></div>
+    </header>
+
+    <div class="terminal-body">
+      <div class="prompt-line" aria-hidden="true">
+        <span class="prompt-user">visitor@hub</span><span class="prompt-sep">:~$</span>
+        <span class="prompt-cmd">qa run --suite=local-llm</span><span class="cursor"></span>
+      </div>
+      <div class="hero">
+        <h1>QA tests</h1>
+        <p class="subtitle">Run the same checks against any local model — JSON output, tool calling, reasoning, code reading and long-context recall — and compare models or settings with real numbers instead of impressions.</p>
+      </div>
+
+      <nav class="hub-nav" aria-label="Pages">
+        <a class="btn" href="/">← Hub</a>
+        <a class="btn" href="/control.html">Control panel</a>
+        <a class="btn" href="/models.html">Model cards</a>
+        <a class="btn" href="/dashboard.html">Live dashboard</a>
+        <button id="themeToggle" class="btn" type="button">
+          <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <span id="themeLabel">Theme</span>
+        </button>
+      </nav>
+
+      <!-- Run -->
+      <section class="panel" aria-labelledby="runTitle">
+        <div class="panel-head">
+          <h2 id="runTitle">Run the test suite</h2>
+          <span class="panel-hint" id="lmsHint">checking LM Studio…</span>
+        </div>
+        <div class="qa-run form">
+          <div class="calc-inputs">
+            <fieldset>
+              <legend>Model</legend>
+              <label>Model in LM Studio<select id="qModel"></select></label>
+              <label class="check"><input id="qLoad" type="checkbox"> Load it with default settings if not loaded</label>
+            </fieldset>
+            <fieldset>
+              <legend>Tests <button class="btn btn-xs" type="button" id="toggleAll">all / quick</button></legend>
+              <div id="testList" class="qa-tests"></div>
+            </fieldset>
+          </div>
+          <div class="calc-inputs">
+            <fieldset>
+              <legend>A/B settings experiment</legend>
+              <p class="calc-note">Reloads the model with each variant, runs the selected tests, then restores the original settings. Pick a preset or edit the variants.</p>
+              <div class="ab-presets">
+                <button class="btn btn-xs" type="button" data-preset="ctx">32k vs 128k context</button>
+                <button class="btn btn-xs" type="button" data-preset="fa">Flash attention on vs off</button>
+                <button class="btn btn-xs" type="button" data-preset="kv">KV cache GPU vs RAM</button>
+              </div>
+              <div class="ab-grid">
+                <div class="ab-var" data-var="0">
+                  <label>Label<input class="ab-label" type="text" value="A"></label>
+                  <label>Context<input class="ab-ctx" type="number" min="2048" step="1024" value="32768"></label>
+                  <label class="check"><input class="ab-fa" type="checkbox" checked> Flash attention</label>
+                  <label class="check"><input class="ab-kv" type="checkbox" checked> KV cache on GPU</label>
+                </div>
+                <div class="ab-var" data-var="1">
+                  <label>Label<input class="ab-label" type="text" value="B"></label>
+                  <label>Context<input class="ab-ctx" type="number" min="2048" step="1024" value="131072"></label>
+                  <label class="check"><input class="ab-fa" type="checkbox" checked> Flash attention</label>
+                  <label class="check"><input class="ab-kv" type="checkbox" checked> KV cache on GPU</label>
+                </div>
+              </div>
+            </fieldset>
+            <div class="ctl-actions">
+              <button class="btn btn-primary" type="button" id="runBtn">Run tests</button>
+              <button class="btn" type="button" id="abBtn">Run A/B experiment</button>
+            </div>
+            <div class="qa-progress hidden" id="progress" aria-live="polite">
+              <div class="qa-progress-head"><span class="spinner" aria-hidden="true"></span><strong id="progStep">Starting…</strong></div>
+              <pre class="flow qa-log" id="progLog"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Compare -->
+      <section class="panel hidden" aria-labelledby="cmpTitle" id="compare">
+        <div class="panel-head">
+          <h2 id="cmpTitle">Comparison</h2>
+          <button class="btn btn-xs" type="button" id="cmpClose">Close</button>
+        </div>
+        <div class="table-scroll"><table id="cmpTable"></table></div>
+      </section>
+
+      <!-- History -->
+      <section class="panel" aria-labelledby="histTitle">
+        <div class="panel-head">
+          <h2 id="histTitle">Results history</h2>
+          <div class="ctl-actions">
+            <button class="btn btn-xs" type="button" id="cmpBtn" disabled>Compare selected</button>
+            <button class="btn btn-xs" type="button" id="csvBtn">Export CSV</button>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr>
+              <th scope="col"><span class="sr-only">Select</span></th><th scope="col">When</th><th scope="col">Model</th><th scope="col">Variant</th>
+              <th scope="col" class="num">Passed</th><th scope="col" class="num">Avg tok/s</th><th scope="col" class="num">Avg first token</th><th scope="col">Settings</th><th scope="col"></th>
+            </tr></thead>
+            <tbody id="histBody"><tr><td colspan="9">Loading…</td></tr></tbody>
+          </table>
+        </div>
+        <div id="runDetail"></div>
+      </section>
+    </div>
+
+    <footer class="terminal-foot">
+      <span>Local LLM Hub</span><span class="sep">·</span><span>QA tests · results saved in Node Interface/data</span>
+    </footer>
+  </section>
+</main>
+<script src="/assets/qa.js"></script>
+</body>
+</html>

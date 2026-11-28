@@ -11,7 +11,7 @@ function log(level, msg) {
     console.log(`${ts} ${levels[level]}: ${msg}`);
 }
 
-module.exports = {
+const logger = {
     info: (msg) => log('info', msg),
     warn: (msg) => log('warn', msg),
     error: (msg, err) => {
@@ -22,3 +22,7 @@ module.exports = {
         }
     },
 };
+
+// Support both `require('./logger').warn(...)` and `const { logger } = require('./logger')`.
+module.exports = logger;
+module.exports.logger = logger;

@@ -1,5 +1,5 @@
 (() => {
-  // ../src/client/api.js
+  // src/client/api.js
   async function getDates() {
     const resp = await fetch("/api/dates");
     if (!resp.ok) throw new Error(`Failed to load dates: ${resp.status}`);
@@ -12,7 +12,7 @@
     return resp.json();
   }
 
-  // ../src/client/charts/historical.js
+  // src/client/charts/historical.js
   var genChart = null;
   var promptChart = null;
   var colors = [
@@ -84,7 +84,7 @@
     promptChart.update();
   }
 
-  // ../src/client/utils/theme-colors.js
+  // src/client/utils/theme-colors.js
   function themeColor(varName, fallback = "#5eead4") {
     try {
       const v = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
@@ -100,7 +100,7 @@
     return `rgba(${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}, ${alpha})`;
   }
 
-  // ../src/client/charts/live.js
+  // src/client/charts/live.js
   var MAX_SAMPLES = 240;
   var liveChart = null;
   var eventSource = null;
@@ -240,7 +240,7 @@
     if (btn) btn.setAttribute("aria-pressed", String(!paused));
   }
 
-  // ../src/client/charts/system.js
+  // src/client/charts/system.js
   var MAX_POINTS = 150;
   var chart = null;
   var latest = null;
@@ -416,7 +416,7 @@
     return latest;
   }
 
-  // ../src/client/charts/context.js
+  // src/client/charts/context.js
   var chart2 = null;
   function el2(id) {
     return document.getElementById(id);
@@ -540,12 +540,12 @@
     }
   }
 
-  // ../src/client/utils/formatting.js
+  // src/client/utils/formatting.js
   var fmt = (v, digits = 2, suffix = "") => {
     return v === null || v === void 0 ? "\u2014" : Number(v).toFixed(digits) + suffix;
   };
 
-  // ../src/client/ui/theme.js
+  // src/client/ui/theme.js
   var iconMoon = null;
   var iconSun = null;
   var themeLabel = document.getElementById("themeLabel");
@@ -571,7 +571,7 @@
     applyTheme(next);
   }
 
-  // ../src/client/ui/status.js
+  // src/client/ui/status.js
   function setConnectionState(state) {
     const connStatus2 = document.getElementById("connStatus");
     const statusText2 = document.getElementById("statusText");
@@ -591,7 +591,7 @@
     }
   }
 
-  // ../src/client/app.js
+  // src/client/app.js
   var refreshBtn = document.getElementById("refreshBtn");
   var autoRefreshToggle = document.getElementById("autoRefreshToggle");
   var autoRefreshLabel = document.getElementById("autoRefreshLabel");

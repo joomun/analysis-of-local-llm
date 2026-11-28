@@ -21,6 +21,8 @@ const fs = require('fs');
 const path = require('path');
 const { logger } = require('./logger');
 const systemMonitor = require('./systemMonitor');
+const lm = require('./lmstudio');
+const qa = require('./qa');
 
 const {
     getLogRoot,
@@ -104,6 +106,111 @@ app.get('/docs/*', (req, res) => {
     res.setHeader('Content-Type', `${rel.endsWith('.json') ? 'application/json' : 'text/plain'}; charset=utf-8`);
     fs.createReadStream(file).pipe(res);
 });
+
+// ---------------------------------------------------------------------------
+// LM Studio control + QA (changes model state → protected)
+//
+// Mutating routes only accept requests that:
+//   - come from this machine (loopback address), and
+//   - are JSON with the X-LLM-Hub header, which a random website cannot send
+//     cross-origin without a CORS preflight this server never approves.
+// ---------------------------------------------------------------------------
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+function localOnly(req, res, next) {
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return res.status(403).json({ error: 'Control actions are only allowed from this computer' });
+    if (req.method !== 'GET') {
+        if (!req.is('application/json') || req.get('X-LLM-Hub') !== '1') return res.status(400).json({ error: 'Missing JSON body or X-LLM-Hub header' });
+    }
+    next();
+}
+const asyncRoute = (fn) => (req, res, next) => fn(req, res, next).catch((err) => {
+    logger.warn(`${req.method} ${req.path}: ${err.message}`);
+    res.status(err.status && err.status >= 400 && err.status < 600 ? err.status : 500).json({ error: err.message });
+});
+const intIn = (v, min, max) => (v == null || v === '' ? undefined : Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max ? Number(v) : NaN);
+const boolOrUndef = (v) => (v === true || v === false ? v : undefined);
+
+async function requireModel(key) {
+    if (typeof key !== 'string' || !key) throw Object.assign(new Error('model is required'), { status: 400 });
+    const models = await lm.listModels();
+    const m = models.find((x) => x.key === key);
+    if (!m) throw Object.assign(new Error(`Unknown model "${key}"`), { status: 404 });
+    return m;
+}
+function loadConfigFrom(body) {
+    const cfg = {
+        context_length: intIn(body.context_length, 512, 1048576),
+        eval_batch_size: intIn(body.eval_batch_size, 1, 65536),
+        flash_attention: boolOrUndef(body.flash_attention),
+        offload_kv_cache_to_gpu: boolOrUndef(body.offload_kv_cache_to_gpu),
+        parallel: intIn(body.parallel, 1, 32),
+    };
+    for (const [k, v] of Object.entries(cfg)) if (Number.isNaN(v)) throw Object.assign(new Error(`Invalid ${k}`), { status: 400 });
+    return cfg;
+}
+
+app.get('/api/lms/status', localOnly, asyncRoute(async (req, res) => res.json(await lm.status())));
+
+app.post('/api/lms/estimate', localOnly, asyncRoute(async (req, res) => {
+    const m = await requireModel(req.body.model);
+    const cfg = loadConfigFrom(req.body);
+    res.json(await lm.estimate({ model: m.key, context_length: cfg.context_length }));
+}));
+
+app.post('/api/lms/unload', localOnly, asyncRoute(async (req, res) => {
+    const m = await requireModel(req.body.model);
+    const ids = (m.loaded_instances || []).map((i) => i.id);
+    const target = req.body.instance_id ? ids.filter((id) => id === req.body.instance_id) : ids;
+    if (!target.length) return res.status(404).json({ error: 'No loaded instance to unload' });
+    for (const id of target) await lm.unloadInstance(id);
+    res.json({ unloaded: target });
+}));
+
+// Load (or reload) a model with new settings. Unloads existing instances first.
+app.post('/api/lms/load', localOnly, asyncRoute(async (req, res) => {
+    const m = await requireModel(req.body.model);
+    const cfg = loadConfigFrom(req.body);
+    const previous = (m.loaded_instances || []).map((i) => ({ id: i.id, config: i.config }));
+    for (const p of previous) await lm.unloadInstance(p.id);
+    let result;
+    if (cfg.parallel) {
+        // Parallel slots are only settable through the CLI.
+        const out = await lm.loadWithCli({ model: m.key, context_length: cfg.context_length, parallel: cfg.parallel });
+        result = { via: 'cli', output: out };
+    } else {
+        const r = await lm.loadModel({ model: m.key, ...cfg });
+        result = { via: 'rest', ...r };
+    }
+    const after = (await lm.listModels()).find((x) => x.key === m.key);
+    logger.info(`Reloaded ${m.key} with ${JSON.stringify(cfg)}`);
+    res.json({ previous, result, now: after ? after.loaded_instances : [] });
+}));
+
+app.get('/api/qa/tests', (req, res) => res.json({ tests: qa.listTests() }));
+app.get('/api/qa/results', (req, res) => res.json({ runs: qa.readResults() }));
+app.get('/api/qa/job', (req, res) => res.json({ job: qa.jobState() }));
+app.post('/api/qa/run', localOnly, asyncRoute(async (req, res) => {
+    const m = await requireModel(req.body.model);
+    const testIds = Array.isArray(req.body.tests) ? req.body.tests.filter((t) => typeof t === 'string') : null;
+    res.json({ job: qa.startRun({ model: m.key, testIds, loadIfNeeded: req.body.loadIfNeeded === true }) });
+}));
+app.post('/api/qa/ab', localOnly, asyncRoute(async (req, res) => {
+    const m = await requireModel(req.body.model);
+    const variants = Array.isArray(req.body.variants) ? req.body.variants.slice(0, 4) : [];
+    if (variants.length < 2) return res.status(400).json({ error: 'Provide at least two variants' });
+    const clean = variants.map((v, i) => {
+        const c = loadConfigFrom(v || {});
+        delete c.parallel; // REST loads only
+        return { label: String((v && v.label) || `Variant ${String.fromCharCode(65 + i)}`).slice(0, 40), config: c };
+    });
+    const testIds = Array.isArray(req.body.tests) ? req.body.tests.filter((t) => typeof t === 'string') : null;
+    res.json({ job: qa.startAB({ model: m.key, variants: clean, testIds }) });
+}));
+app.post('/api/qa/results/delete', localOnly, asyncRoute(async (req, res) => {
+    if (typeof req.body.id !== 'string') return res.status(400).json({ error: 'id required' });
+    qa.deleteRun(req.body.id);
+    res.json({ ok: true });
+}));
 
 // Host resource usage (CPU, RAM, LM Studio/Bionic processes, NVIDIA GPU)
 app.get('/api/system', async (req, res, next) => {

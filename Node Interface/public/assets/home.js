@@ -1,5 +1,5 @@
 (() => {
-  // ../src/client/ui/theme.js
+  // src/client/ui/theme.js
   var iconMoon = null;
   var iconSun = null;
   var themeLabel = document.getElementById("themeLabel");
@@ -25,7 +25,7 @@
     applyTheme(next);
   }
 
-  // ../src/client/home/calc.js
+  // src/client/home/calc.js
   var QUANTS = [
     { id: "F16", bpw: 16, note: "Full half precision. Reference quality, huge." },
     { id: "BF16", bpw: 16, note: "Like F16, different number range." },
@@ -145,7 +145,7 @@
     return { weightsGb, kvGb, overheadGb, totalGb, gpuGb, cpuGb, offloadPct, fitsVram, fitsTotal, genTps, verdict };
   }
 
-  // ../src/client/home.js
+  // src/client/home.js
   var $ = (id) => document.getElementById(id);
   var setText = (id, v) => {
     const e = $(id);

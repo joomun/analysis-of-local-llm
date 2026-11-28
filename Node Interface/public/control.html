@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#070a11">
+    <title>Control panel — Local LLM Hub</title>
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('dashboard-theme');
+                var theme = (saved === 'light' || saved === 'dark') ? saved
+                    : (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+                document.documentElement.setAttribute('data-theme', theme);
+            } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="shell">
+  <section class="terminal" aria-label="Control panel">
+    <header class="terminal-bar">
+      <div class="dots" aria-hidden="true"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span></div>
+      <div class="terminal-title"><span class="path">joomun@portfolio:~$</span> <span class="cmd">llm-control</span></div>
+      <div class="terminal-status" id="connStatus" role="status"><span class="status-dot" aria-hidden="true"></span><span id="statusText">connecting</span></div>
+    </header>
+
+    <div class="terminal-body">
+      <div class="prompt-line" aria-hidden="true">
+        <span class="prompt-user">visitor@hub</span><span class="prompt-sep">:~$</span>
+        <span class="prompt-cmd">lms ps &amp;&amp; lms load --estimate-only</span><span class="cursor"></span>
+      </div>
+      <div class="hero">
+        <h1>Control panel</h1>
+        <p class="subtitle">See what LM Studio has loaded for Bionic right now, and reload models with better settings — with a memory estimate and a clear before/after before anything changes.</p>
+      </div>
+
+      <nav class="hub-nav" aria-label="Pages">
+        <a class="btn" href="/">← Hub</a>
+        <a class="btn" href="/models.html">Model cards</a>
+        <a class="btn" href="/qa.html">QA tests</a>
+        <a class="btn" href="/dashboard.html">Live dashboard</a>
+        <button id="themeToggle" class="btn" type="button">
+          <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <span id="themeLabel">Theme</span>
+        </button>
+      </nav>
+
+      <!-- Connection -->
+      <section class="panel" aria-labelledby="connTitle">
+        <div class="panel-head">
+          <h2 id="connTitle">Connection to LM Studio</h2>
+          <button class="btn btn-xs" type="button" id="refreshBtn">Refresh</button>
+        </div>
+        <div class="health-banner" id="lmsBanner" data-level="info">
+          <span class="health-banner-dot" aria-hidden="true"></span>
+          <div>
+            <div class="health-banner-title" id="lmsTitle">Checking…</div>
+            <div class="health-banner-sub" id="lmsSub">Contacting the Local Model API.</div>
+          </div>
+        </div>
+        <details class="mc-machine" id="setupHelp">
+          <summary>Not connected? How to enable it</summary>
+          <ol class="learn-list">
+            <li>In Bionic open <strong>Settings → Local Model API</strong> and turn the server on (default port <code>1234</code>).</li>
+            <li>If you enabled API tokens there, start this dashboard with <code>set LM_API_TOKEN=&lt;token&gt;</code> (PowerShell: <code>$env:LM_API_TOKEN="…"</code>) before <code>npm start</code>.</li>
+            <li>Different port or another machine? Set <code>LMSTUDIO_URL=http://host:port</code>.</li>
+            <li>Memory estimates and parallel slots use the <code>lms</code> CLI (LM Studio → Developer → install <code>lms</code>, or set <code>LMS_PATH</code>).</li>
+          </ol>
+        </details>
+      </section>
+
+      <!-- Loaded -->
+      <section class="panel" aria-labelledby="loadedTitle">
+        <div class="panel-head">
+          <h2 id="loadedTitle">Loaded right now</h2>
+          <span class="panel-hint" id="loadedHint">—</span>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr>
+              <th scope="col">Model</th><th scope="col">Instance</th><th scope="col" class="num">Context</th><th scope="col" class="num">Parallel</th>
+              <th scope="col">Flash attn</th><th scope="col">KV on GPU</th><th scope="col" class="num">Batch</th><th scope="col"></th>
+            </tr></thead>
+            <tbody id="loadedBody"><tr><td colspan="8">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Tune -->
+      <section class="panel" aria-labelledby="tuneTitle" id="tune">
+        <div class="panel-head">
+          <h2 id="tuneTitle">Load / tune a model</h2>
+          <span class="panel-hint">nothing changes until you confirm</span>
+        </div>
+
+        <form class="calc" id="tuneForm" onsubmit="return false">
+          <div class="calc-inputs">
+            <fieldset>
+              <legend>Model</legend>
+              <label>Model in LM Studio
+                <select id="tModel"></select>
+              </label>
+              <div class="hcard-sub" id="tModelInfo">—</div>
+              <button class="btn btn-primary" type="button" id="recBtn">Fill recommended settings</button>
+              <ul class="advice-list" id="recNotes"></ul>
+            </fieldset>
+            <fieldset>
+              <legend>Settings</legend>
+              <label>Context length (tokens)
+                <select id="tCtx"></select>
+              </label>
+              <label class="check"><input id="tFa" type="checkbox"> Flash attention <span class="hint" title="Faster long prompts, less memory. Recommended.">ⓘ</span></label>
+              <label class="check"><input id="tKvGpu" type="checkbox"> Keep KV cache on GPU <span class="hint" title="Off = KV cache in system RAM: less VRAM, slower.">ⓘ</span></label>
+              <label class="check"><input id="tParUse" type="checkbox"> Set parallel slots (uses the <code>lms</code> CLI)</label>
+              <label>Parallel slots
+                <input id="tPar" type="number" min="1" max="8" step="1" value="1" disabled>
+              </label>
+              <p class="calc-note" id="cliNote">With parallel slots set, the model is loaded through the CLI; flash attention / KV options then follow LM Studio’s model defaults.</p>
+              <p class="calc-note">K/V cache <em>type</em> (Q8_0) can’t be set over the API yet — set it in the model’s load settings in LM Studio / Bionic.</p>
+            </fieldset>
+          </div>
+
+          <div class="calc-out" aria-live="polite">
+            <div class="stat-label">What will change</div>
+            <div class="table-scroll">
+              <table class="diff-table">
+                <thead><tr><th>Setting</th><th>Now</th><th>New</th></tr></thead>
+                <tbody id="diffBody"><tr><td colspan="3">Pick a model</td></tr></tbody>
+              </table>
+            </div>
+            <div class="ctl-actions">
+              <button class="btn" type="button" id="estBtn">Estimate memory</button>
+              <button class="btn btn-primary" type="button" id="applyBtn">Apply…</button>
+            </div>
+            <div class="calc-verdict hidden" id="estOut" data-level="good"></div>
+            <div class="confirm hidden" id="confirmBox" role="alertdialog" aria-labelledby="confirmText">
+              <p id="confirmText">This will unload the model (any running Bionic request on it stops) and load it again with the new settings.</p>
+              <div class="ctl-actions">
+                <button class="btn btn-primary" type="button" id="confirmYes">Yes, reload it</button>
+                <button class="btn" type="button" id="confirmNo">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- Activity -->
+      <section class="panel" aria-labelledby="actTitle">
+        <div class="panel-head"><h2 id="actTitle">Activity</h2><span class="panel-hint">this session</span></div>
+        <div class="events-scroll" id="activity" role="log"><div class="events-empty">No actions yet</div></div>
+      </section>
+    </div>
+
+    <footer class="terminal-foot">
+      <span>Local LLM Hub</span><span class="sep">·</span><span>control panel · local only</span>
+    </footer>
+  </section>
+</main>
+<script src="/assets/control.js"></script>
+</body>
+</html>
