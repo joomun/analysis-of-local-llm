@@ -32,7 +32,6 @@ const {
     readNewLines,
     parseLiveLines,
     createLiveParserState,
-    flushLiveTask,
     readTailSamples,
 } = require('./logParser');
 
@@ -278,6 +277,7 @@ app.get('/api/system', async (req, res, next) => {
 const LIVE_POLL_MS = 1000;
 const LIVE_HISTORY_MS = 5 * 60 * 1000; // seed with ~5 min of history
 const LIVE_MAX_SAMPLES = 240;
+const LIVE_ROTATION_CHECK_MS = 10000; // look for a newer log file this often (stat the active file every tick)
 
 
 // Track active SSE clients and their polling intervals
@@ -310,32 +310,31 @@ app.get('/api/live', (req, res) => {
     }
 
     let unsubscribeSystem = () => {};
-
-    const cleanUpClient = () => {
-        unsubscribeSystem();
-        const intervals = clientIntervals.get(res);
-        if (intervals){
-            clearInterval(intervals.poll);
-            clearInterval(intervals.keepalive);
-        }
-        clientIntervals.delete(res);
-        // Flush any in-flight task so it isn't silently lost
-        const flushed = flushLiveTask(parserState);
-        if (flushed.length && !res.writableEnded) {
-            try { for (const s of flushed) send('sample', s); } catch (_) {}
-        }
-        clientParserStates.delete(res);
-        liveClients.delete(res);
-    };
+    let closed = false;
 
     const send = (event, data) => {
-        if (res.writableEnded) return;
+        if (closed || res.writableEnded) return;
         try { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); }
-        catch (e){
+        catch (e) {
             logger.warn(`SSE write error: ${e.message}`);
             cleanUpClient();
         }
     };
+
+    // Single, idempotent teardown for both 'close' and write errors.
+    function cleanUpClient() {
+        if (closed) return;
+        closed = true;
+        unsubscribeSystem();
+        const intervals = clientIntervals.get(res);
+        if (intervals) {
+            clearInterval(intervals.poll);
+            clearInterval(intervals.keepalive);
+        }
+        clientIntervals.delete(res);
+        clientParserStates.delete(res);
+        liveClients.delete(res);
+    }
 
     // Initial state + trailing history so the chart isn't empty on load.
     let history = [];
@@ -360,19 +359,26 @@ app.get('/api/live', (req, res) => {
     // Stream CPU / RAM / process usage alongside throughput.
     unsubscribeSystem = systemMonitor.subscribe((snap) => send('system', snap));
 
+    let lastRotationCheck = Date.now();
     const poll = setInterval(() => {
-        // Detect log rotation (a newer file became the active one).
-        const latest = findActiveLogFile();
-        if (latest && latest !== activeFile) {
-            activeFile = latest;
-            try { offset = fs.statSync(activeFile).size; } catch { offset = 0; }
-            send('meta', { file: activeFile, rotated: true });
-            return;
+        // Detect log rotation (a newer file became the active one). Walking the
+        // log folder is the expensive part, so only do it every few seconds —
+        // or immediately if the active file has disappeared.
+        let stat = null;
+        if (activeFile) { try { stat = fs.statSync(activeFile); } catch { stat = null; } }
+        const now = Date.now();
+        if (!stat || now - lastRotationCheck >= LIVE_ROTATION_CHECK_MS) {
+            lastRotationCheck = now;
+            const latest = findActiveLogFile();
+            if (latest && latest !== activeFile) {
+                activeFile = latest;
+                try { offset = fs.statSync(activeFile).size; } catch { offset = 0; }
+                send('meta', { file: activeFile, rotated: true });
+                return;
+            }
         }
-        if (!activeFile) return;
+        if (!activeFile || !stat) return;
 
-        let stat;
-        try { stat = fs.statSync(activeFile); } catch { return; }
         if (stat.size < offset) offset = 0; // truncated
         if (stat.size === offset) return;   // nothing new
 
@@ -393,28 +399,15 @@ app.get('/api/live', (req, res) => {
 
     // Keep‑alive ping to prevent idle timeouts
     const keepalive = setInterval(() => {
-        if (!res.writableEnded) res.write(': ping\n\n');
+        if (!closed && !res.writableEnded) res.write(': ping\n\n');
     }, 15000);
 
     // Store intervals for cleanup
     clientIntervals.set(res, {poll, keepalive});
+    if (closed) { clearInterval(poll); clearInterval(keepalive); clientIntervals.delete(res); }
 
-    req.on('close', () => {
-        unsubscribeSystem();
-        const intervals = clientIntervals.get(res);
-        if (intervals){
-            clearInterval(intervals.poll);
-            clearInterval(intervals.keepalive);
-        }
-        // Flush any in-flight task and clean up per-client state
-        const flushed = flushLiveTask(parserState);
-        if (flushed.length) {
-            for (const s of flushed) send('sample', s);
-        }
-        clientIntervals.delete(res);
-        clientParserStates.delete(res);
-        liveClients.delete(res);
-    });
+    // The client is gone, so there is nobody to flush an in-flight task to.
+    req.on('close', cleanUpClient);
 });
 
 function recentWithin(sample, windowMs) {

@@ -130,9 +130,12 @@ function updateEvents(events,warnCount,errCount){const list=document.getElementB
 
 async function loadDates(){if(!dateFilterEl)return;try{const payload=await getDates(); const dates=Array.isArray(payload.dates)?payload.dates:[];const current=dateFilterEl.value; dateFilterEl.innerHTML='';const all=document.createElement('option');all.value='';all.textContent='All dates';dateFilterEl.appendChild(all);dates.forEach(d=>{const opt=document.createElement('option');opt.value=d;opt.textContent=d;dateFilterEl.appendChild(opt);});dateFilterEl.value=current;}catch(err){console.warn('Could not load dates:',err.message);} }
 
-function toggleAutoRefresh(){isAutoRefreshing=!isAutoRefreshing;if(isAutoRefreshing){autoRefreshToggle.classList.add('is-on');autoRefreshToggle.setAttribute('aria-pressed','true');autoRefreshLabel.textContent='Auto-refresh: on';autoRefreshInterval=setInterval(()=>fetchData({loading:false}),AUTO_REFRESH_MS);}else{autoRefreshToggle.classList.remove('is-on');autoRefreshToggle.setAttribute('aria-pressed','false');autoRefreshLabel.textContent='Auto-refresh: off';clearInterval(autoRefreshInterval);}}
+function toggleAutoRefresh(){isAutoRefreshing=!isAutoRefreshing;if(isAutoRefreshing){autoRefreshToggle.classList.add('is-on');autoRefreshToggle.setAttribute('aria-pressed','true');autoRefreshLabel.textContent='Auto-refresh: on';autoRefreshInterval=setInterval(()=>{ if(!document.hidden) fetchData({loading:false}); },AUTO_REFRESH_MS);}else{autoRefreshToggle.classList.remove('is-on');autoRefreshToggle.setAttribute('aria-pressed','false');autoRefreshLabel.textContent='Auto-refresh: off';clearInterval(autoRefreshInterval);}}
 
 // --- Init -----------------------------------------------------------------
+// Auto-refresh pauses in a hidden tab; catch up as soon as it is visible again.
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && isAutoRefreshing) fetchData({loading:false}); });
+
 document.addEventListener('DOMContentLoaded',()=>{
     if(refreshBtn) refreshBtn.addEventListener('click',()=>fetchData({loading:true}));
     if(autoRefreshToggle) autoRefreshToggle.addEventListener('click',toggleAutoRefresh);

@@ -10,6 +10,9 @@ let paused = false;
 const listeners = new Map(); // event name -> Set<fn>
 const liveData = { labels: [], tps: [], prompt: [] };
 
+// Charts skip redraws while the tab is hidden; redraw once when it comes back.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && liveChart) liveChart.update('none'); });
+
 function setText(id, val) { const el = document.getElementById(id); if (el) el.textContent = val; }
 
 /** Format a tok/s value; '—' for null / non-finite. */
@@ -124,7 +127,7 @@ export function connectLive() {
         const s = JSON.parse(e.data);
         addSample(s);
         showSample(s);
-        if (liveChart) liveChart.update('none');
+        if (liveChart && !document.hidden) liveChart.update('none');
         emit('sample', s);
     });
 

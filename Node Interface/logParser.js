@@ -82,30 +82,50 @@ function leafName(p) {
  * List .log files, optionally filtered to a single YYYY-MM-DD date.
  * Returns an array of { path, name, date }.
  */
+// Directory-walk cache. Creating, deleting or renaming a file updates its
+// parent directory's mtime, so re-statting just the directories (root + one
+// per month) tells us whether the file list changed — much cheaper than
+// re-walking and statting every log file on each request / live tick.
+let walkCache = null; // { root, dirs: Map<dir, mtimeMs>, files }
+
+function walkCacheValid(root) {
+    if (!walkCache || walkCache.root !== root) return false;
+    for (const [dir, mtimeMs] of walkCache.dirs) {
+        let st;
+        try { st = fs.statSync(dir); } catch { return false; }
+        if (st.mtimeMs !== mtimeMs) return false;
+    }
+    return true;
+}
+
 function listLogFiles({ date = null } = {}) {
     const root = getLogRoot();
     if (!fs.existsSync(root)) return [];
 
-    const files = [];
-    // Recursive walk to collect .log files regardless of directory depth
-    function walk(dir) {
-        for (const name of fs.readdirSync(dir)) {
-            const fullPath = path.join(dir, name);
-            let st;
-            try { st = fs.statSync(fullPath); } catch { continue; }
-            if (st.isDirectory()) {
-                walk(fullPath);
-            } else if (/\.log$/i.test(name)) {
-                const fileDate = (name.match(FILE_DATE_RE) || [])[1] || null;
-                if (!date || fileDate === date) {
-                    files.push({ path: fullPath, name, date: fileDate });
+    if (!walkCacheValid(root)) {
+        const files = [];
+        const dirs = new Map();
+        // Recursive walk to collect .log files regardless of directory depth
+        function walk(dir) {
+            try { dirs.set(dir, fs.statSync(dir).mtimeMs); } catch { return; }
+            for (const name of fs.readdirSync(dir, { withFileTypes: true })) {
+                const fullPath = path.join(dir, name.name);
+                let isDir = name.isDirectory();
+                if (name.isSymbolicLink()) { try { isDir = fs.statSync(fullPath).isDirectory(); } catch { continue; } }
+                if (isDir) {
+                    walk(fullPath);
+                } else if (/\.log$/i.test(name.name)) {
+                    const fileDate = (name.name.match(FILE_DATE_RE) || [])[1] || null;
+                    files.push({ path: fullPath, name: name.name, date: fileDate });
                 }
             }
         }
+        walk(root);
+        files.sort((a, b) => a.path.localeCompare(b.path));
+        walkCache = { root, dirs, files };
     }
-    walk(root);
-    files.sort((a, b) => a.path.localeCompare(b.path));
-    return files;
+    const all = walkCache.files;
+    return (date ? all.filter((f) => f.date === date) : all).map((f) => ({ ...f }));
 }
 
 /** Unique log dates (YYYY-MM-DD), newest first. */
@@ -518,9 +538,18 @@ function aggregate(data, fileCount) {
  * Full dashboard payload, scoped to a date or all logs.
  * @param {{ date?: string|null }} opts  date = "YYYY-MM-DD" or null for all.
  */
+// Last aggregated payload per scope, reused while no log file has changed.
+const payloadCache = new Map(); // scope -> { sig, data }
+
 function getPerformanceData({ date = null } = {}) {
     const root = getLogRoot();
     const files = listLogFiles({ date });
+    const scopeKey = `${root}|${date || 'all'}`;
+    const sig = files.map((f) => {
+        try { const st = fs.statSync(f.path); return `${f.path}:${st.size}:${st.mtimeMs}`; } catch { return f.path; }
+    }).join('|');
+    const hit = payloadCache.get(scopeKey);
+    if (hit && hit.sig === sig) return hit.data;
 
     const tasks = [];
     const sessions = [];
@@ -549,6 +578,8 @@ function getPerformanceData({ date = null } = {}) {
     data.stats.files = perFile;
     data.dates = listDates();
 
+    payloadCache.set(scopeKey, { sig, data });
+    if (payloadCache.size > 64) payloadCache.delete(payloadCache.keys().next().value);
     return data;
 }
 

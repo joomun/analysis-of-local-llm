@@ -141,8 +141,12 @@ export function onSystemSample(snap) {
         vramPct: snap.gpu && snap.gpu.memTotalMb ? (100 * snap.gpu.memUsedMb) / snap.gpu.memTotalMb : null,
     });
     render(snap);
-    if (chart) chart.update('none');
+    if (chart && !document.hidden) chart.update('none');
 }
+
+// Charts skip redraws while the tab is hidden; redraw once when it comes back.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && chart) chart.update('none'); });
+
 
 /** Seed from GET /api/system (includes up to 5 min of history). */
 export async function loadSystem() {

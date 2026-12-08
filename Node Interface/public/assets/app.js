@@ -107,6 +107,9 @@
   var paused = false;
   var listeners = /* @__PURE__ */ new Map();
   var liveData = { labels: [], tps: [], prompt: [] };
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && liveChart) liveChart.update("none");
+  });
   function setText(id, val) {
     const el3 = document.getElementById(id);
     if (el3) el3.textContent = val;
@@ -219,7 +222,7 @@
       const s = JSON.parse(e.data);
       addSample(s);
       showSample(s);
-      if (liveChart) liveChart.update("none");
+      if (liveChart && !document.hidden) liveChart.update("none");
       emit("sample", s);
     });
     eventSource.addEventListener("model", (e) => {
@@ -393,8 +396,11 @@
       vramPct: snap.gpu && snap.gpu.memTotalMb ? 100 * snap.gpu.memUsedMb / snap.gpu.memTotalMb : null
     });
     render(snap);
-    if (chart) chart.update("none");
+    if (chart && !document.hidden) chart.update("none");
   }
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && chart) chart.update("none");
+  });
   async function loadSystem() {
     try {
       const resp = await fetch("/api/system");
@@ -876,7 +882,9 @@
       autoRefreshToggle.classList.add("is-on");
       autoRefreshToggle.setAttribute("aria-pressed", "true");
       autoRefreshLabel.textContent = "Auto-refresh: on";
-      autoRefreshInterval = setInterval(() => fetchData({ loading: false }), AUTO_REFRESH_MS);
+      autoRefreshInterval = setInterval(() => {
+        if (!document.hidden) fetchData({ loading: false });
+      }, AUTO_REFRESH_MS);
     } else {
       autoRefreshToggle.classList.remove("is-on");
       autoRefreshToggle.setAttribute("aria-pressed", "false");
@@ -884,6 +892,9 @@
       clearInterval(autoRefreshInterval);
     }
   }
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && isAutoRefreshing) fetchData({ loading: false });
+  });
   document.addEventListener("DOMContentLoaded", () => {
     if (refreshBtn) refreshBtn.addEventListener("click", () => fetchData({ loading: true }));
     if (autoRefreshToggle) autoRefreshToggle.addEventListener("click", toggleAutoRefresh);
